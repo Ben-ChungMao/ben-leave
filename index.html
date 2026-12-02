@@ -1,0 +1,181 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+  <title>Ben V2.0 LINE 登入測試</title>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f5f9;
+      padding: 24px;
+      color: #1e293b;
+    }
+
+    .card {
+      max-width: 480px;
+      margin: 30px auto;
+      background: white;
+      padding: 28px;
+      border-radius: 20px;
+      box-shadow: 0 8px 30px #00000012;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+    }
+
+    .subtitle {
+      color: #64748b;
+      margin-bottom: 24px;
+    }
+
+    button {
+      width: 100%;
+      padding: 16px;
+      border: 0;
+      border-radius: 12px;
+      background: #06c755;
+      color: white;
+      font-size: 17px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+    }
+
+    #log {
+      margin-top: 20px;
+      padding: 16px;
+      background: #0f172a;
+      color: #86efac;
+      border-radius: 12px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+  <h1>Ben V2.0</h1>
+
+  <p class="subtitle">
+    中茂店智慧營運系統<br>
+    LINE 獨立網頁登入測試
+  </p>
+
+  <button id="start" onclick="startTest()">
+    開始 LINE 身分驗證測試
+  </button>
+
+  <div id="log">等待開始測試...</div>
+</div>
+
+<script>
+  const LIFF_ID = '2012934551-BXDcwjnq';
+
+  function log(message) {
+    const box = document.getElementById('log');
+
+    box.textContent += '\n' + message;
+  }
+
+  async function startTest() {
+    const button = document.getElementById('start');
+
+    button.disabled = true;
+
+    document.getElementById('log').textContent =
+      '===== Ben V2.0 診斷開始 =====';
+
+    let timer;
+
+    try {
+      log('檢查 LINE SDK...');
+
+      if (typeof liff === 'undefined') {
+        throw new Error('LINE SDK 未載入');
+      }
+
+      log('✅ LINE SDK 已載入');
+
+      log(
+        'iframe：' +
+        (window.self !== window.top ? '是' : '否')
+      );
+
+      log('正在初始化 LIFF...');
+
+      await Promise.race([
+        liff.init({
+          liffId: LIFF_ID
+        }),
+
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error('初始化逾時：15 秒'));
+          }, 15000);
+        })
+      ]);
+
+      clearTimeout(timer);
+
+      log('✅ LIFF 初始化成功');
+
+      log(
+        'LINE 內建瀏覽器：' +
+        (liff.isInClient() ? '是' : '否')
+      );
+
+      if (!liff.isLoggedIn()) {
+        log('尚未登入，前往 LINE 登入...');
+
+        liff.login();
+
+        return;
+      }
+
+      log('✅ LINE 已登入');
+
+      const token = liff.getIDToken();
+
+      if (!token) {
+        throw new Error(
+          '無法取得 ID Token，請確認 openid 權限'
+        );
+      }
+
+      log('✅ 成功取得 ID Token');
+
+      log('');
+      log('🎉 LINE 前端登入測試成功！');
+      log('下一階段：後端身分驗證');
+
+    } catch (error) {
+      log('❌ ' + error.message);
+
+    } finally {
+      clearTimeout(timer);
+      button.disabled = false;
+    }
+  }
+</script>
+
+</body>
+</html>
