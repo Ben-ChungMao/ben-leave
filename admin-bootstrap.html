@@ -1,0 +1,264 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ben V2.0｜首位主管初始化</title>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #eef2f7;
+      font-family: system-ui, sans-serif;
+      color: #1e293b;
+    }
+
+    .card {
+      max-width: 480px;
+      margin: 35px auto;
+      padding: 30px;
+      background: white;
+      border-radius: 24px;
+      box-shadow: 0 12px 40px #00000012;
+    }
+
+    h1 { font-size: 28px; margin-bottom: 8px; }
+    .subtitle { color: #64748b; margin-bottom: 28px; }
+
+    label {
+      display: block;
+      margin: 18px 0 8px;
+      font-weight: 600;
+    }
+
+    input {
+      width: 100%;
+      padding: 15px;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      font-size: 16px;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 24px;
+      padding: 17px;
+      border: 0;
+      border-radius: 12px;
+      background: #16a34a;
+      color: white;
+      font-size: 17px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+
+    #status {
+      margin-top: 20px;
+      padding: 16px;
+      border-radius: 12px;
+      background: #f1f5f9;
+      white-space: pre-wrap;
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    .warning {
+      color: #b45309;
+      font-size: 13px;
+      margin-top: 18px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h1>Ben V2.0</h1>
+    <div class="subtitle">
+      中茂店智慧營運系統<br>
+      首位主管 LINE 身分初始化
+    </div>
+
+    <label for="employeeId">主管員工編號</label>
+    <input
+      id="employeeId"
+      type="text"
+      placeholder="請輸入員工編號"
+      autocomplete="off"
+    >
+
+    <label for="bootstrapKey">一次性初始化密鑰</label>
+    <input
+      id="bootstrapKey"
+      type="password"
+      placeholder="請輸入初始化密鑰"
+      autocomplete="off"
+    >
+
+    <button id="submitBtn" disabled onclick="initializeAdmin()">
+      初始化第一位主管
+    </button>
+
+    <div id="status">正在初始化 LINE 身分驗證...</div>
+
+    <div class="warning">
+      本頁僅供第一次主管初始化使用。<br>
+      初始化成功後，一次性密鑰將自動失效。
+    </div>
+  </div>
+
+<script>
+  // ==================================
+  // 系統設定
+  // ==================================
+
+  const LIFF_ID = '請填入你的LIFF_ID';
+
+  const API_URL =
+    'https://script.google.com/macros/s/AKfycbwDH4s_EJRdVaEb-_rtWNEPXW5RLRC2gR4_IYbBYuArugOcQ_pMZ_vgMEQQhb7wXIjU9w/exec';
+
+  let liffReady = false;
+
+  const statusBox = document.getElementById('status');
+  const submitBtn = document.getElementById('submitBtn');
+
+  function showStatus(message) {
+    statusBox.textContent = message;
+  }
+
+  // ==================================
+  // LINE 初始化
+  // ==================================
+
+  async function initializeLIFF() {
+    try {
+      if (!LIFF_ID || LIFF_ID === '請填入你的LIFF_ID') {
+        throw new Error('尚未設定 LIFF ID');
+      }
+
+      await liff.init({
+        liffId: LIFF_ID
+      });
+
+      if (!liff.isLoggedIn()) {
+        showStatus('正在前往 LINE 登入...');
+        liff.login({
+          redirectUri: window.location.href
+        });
+        return;
+      }
+
+      const token = liff.getIDToken();
+
+      if (!token) {
+        throw new Error('無法取得 LINE ID Token，請確認 LIFF 已開啟 openid 權限');
+      }
+
+      liffReady = true;
+      submitBtn.disabled = false;
+
+      showStatus('✅ LINE 身分驗證初始化成功\n請輸入員工編號及一次性密鑰。');
+
+    } catch (error) {
+      showStatus('初始化失敗：' + error.message);
+    }
+  }
+
+  // ==================================
+  // 第一位主管初始化
+  // ==================================
+
+  async function initializeAdmin() {
+    if (!liffReady) {
+      showStatus('LINE 尚未完成初始化');
+      return;
+    }
+
+    const employeeId =
+      document.getElementById('employeeId').value.trim();
+
+    const bootstrapKey =
+      document.getElementById('bootstrapKey').value.trim();
+
+    if (!employeeId || !bootstrapKey) {
+      showStatus('請完整輸入員工編號及初始化密鑰。');
+      return;
+    }
+
+    const idToken = liff.getIDToken();
+
+    if (!idToken) {
+      showStatus('LINE 身分驗證已失效，請重新登入。');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    showStatus('正在驗證主管身分，請稍候...');
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify({
+          action: 'bootstrapFirstAdmin',
+          employeeId: employeeId,
+          idToken: idToken,
+          bootstrapKey: bootstrapKey
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('後端連線失敗，HTTP ' + response.status);
+      }
+
+      const result = await response.json();
+
+      if (
+        result.success === true &&
+        result.verified === true &&
+        result.status === 'BOUND'
+      ) {
+        document.getElementById('bootstrapKey').value = '';
+
+        showStatus(
+          '🎉 第一位主管初始化成功！\n\n' +
+          '員工編號：' + result.employeeId + '\n' +
+          '綁定狀態：已綁定\n\n' +
+          '一次性密鑰已失效，可以關閉本頁。'
+        );
+
+        document.getElementById('employeeId').disabled = true;
+        submitBtn.textContent = '初始化完成';
+
+      } else {
+        throw new Error(result.message || '初始化未成功');
+      }
+
+    } catch (error) {
+      showStatus(
+        '初始化未完成：' + error.message +
+        '\n\n請確認員工編號、密鑰及 LINE 身分。'
+      );
+
+      submitBtn.disabled = false;
+    }
+  }
+
+  // 啟動
+  initializeLIFF();
+</script>
+
+</body>
+</html>
