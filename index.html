@@ -202,11 +202,78 @@ async function startTest() {
       return;
     }
 
-    log('✅ LINE 官方身分驗證成功');
-    log('');
-    log('🎉 Ben V2.0 前後端串接成功！');
-    log('');
-    log('下一階段：員工身分綁定');
+log('✅ LINE 官方身分驗證成功');
+
+log('');
+log('🔎 正在查詢員工綁定狀態...');
+
+const bindingResponse = await timeout(
+  fetch(API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8'
+    },
+    body: JSON.stringify({
+      action: 'getBindingStatus',
+      idToken: idToken
+    }),
+    redirect: 'follow',
+    credentials: 'omit'
+  }),
+  30000,
+  '查詢員工綁定狀態逾時'
+);
+
+if (!bindingResponse.ok) {
+  throw new Error('綁定狀態查詢 HTTP ' + bindingResponse.status);
+}
+
+let bindingResult;
+
+try {
+  bindingResult = await bindingResponse.json();
+} catch (error) {
+  throw new Error('綁定狀態回傳格式無效');
+}
+
+if (
+  bindingResult.success !== true ||
+  bindingResult.verified !== true
+) {
+  throw new Error(
+    bindingResult.message || '無法確認員工綁定狀態'
+  );
+}
+
+log('✅ 員工綁定狀態查詢成功');
+
+if (bindingResult.status === 'BOUND') {
+
+  log('🎉 LINE 帳號已完成員工綁定！');
+
+  if (bindingResult.employee) {
+    log('員工姓名：' + bindingResult.employee.name);
+    log('員工編號：' + bindingResult.employee.employeeId);
+    log('身分權限：' + bindingResult.employee.permission);
+  }
+
+} else if (bindingResult.status === 'PENDING') {
+
+  log('⏳ LINE 綁定申請等待主管核准');
+
+} else if (bindingResult.status === 'UNBOUND') {
+
+  log('📌 此 LINE 帳號尚未綁定員工身分');
+  log('下一步：進行員工身分綁定申請');
+
+} else {
+
+  throw new Error('未知的員工綁定狀態');
+
+}
+
+log('');
+log('🎉 Ben V2.0 LINE 身分驗證完成！');
 
   } catch (error) {
 
