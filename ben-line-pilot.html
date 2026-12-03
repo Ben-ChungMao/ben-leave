@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Ben V2.0｜中茂店手機試用</title>
 <style>:root{font:17px/1.65 system-ui,sans-serif;color:#193128;background:#edf6f1}body{margin:0;padding:clamp(12px,5vw,28px)}main{background:#fff;border-radius:18px;padding:24px;max-width:450px;margin:auto}h1{font-size:1.55rem;line-height:1.3;margin:10px 0}.tag{border-radius:8px;background:#ffefc6;color:#704700;padding:3px 8px;font-weight:bold}button{width:100%;min-height:48px;border:0;border-radius:9px;background:#1c624a;color:#fff;font:inherit;padding:7px 12px}button:disabled{opacity:.6}output{display:block;margin-top:12px}</style></head>
-<body><main><span class="tag">測試專用 · 不接正式班表</span><h1>中茂店｜手機試用入口</h1><p>這一階段只確認 LINE 內能登入；不把憑證傳給 Ben 後端，不顯示身分資料，也不寫入任何畫假。</p><button type="button" id="retry" hidden>重新檢查</button><output id="status" aria-live="polite">正在確認測試設定…</output></main>
+<body><main><span class="tag">測試專用 · 不接正式班表</span><h1>中茂店｜手機試用入口</h1><p>這一階段只驗證測試角色。按下「驗證測試角色」後，才會把短效登入憑證用 HTTPS 送到獨立驗證服務。不顯示或儲存憑證，也不讀寫畫假。</p><button type="button" id="retry" hidden>重新檢查</button><output id="status" aria-live="polite">正在確認測試設定…</output><p id="connection" aria-live="polite">正在檢查唯讀驗證連線…</p><button type="button" id="verify" hidden>驗證測試角色</button><output id="role" aria-live="polite"></output></main>
 <script>
 "use strict";
 const TEST_LIFF_ID = '2012947676-EdpE2Z32';
+const PROOF_ENDPOINT = "https://script.google.com/macros/s/AKfycbwgsWLWr1DRseueTEDZyes_BNFDXMC94nsvZwxUt46TRwR-i0nI03B9TkwrDUi_dkov/exec";
 async function inspectPilotLogin(sdk,liffId){
  if(!/^[0-9]{8,15}-[0-9A-Za-z]+$/.test(liffId)||liffId.startsWith('2012934551-'))return 'NOT_CONFIGURED';
  if(!sdk||typeof sdk.init!=='function')return 'SDK_UNAVAILABLE';
@@ -16,7 +17,7 @@ async function inspectPilotLogin(sdk,liffId){
   return sdk.getIDToken()?'SIGNED_IN':'NO_ID_TOKEN';
  }catch(_){return 'INIT_FAILED';}finally{clearTimeout(timer);}
 }
-const message={NOT_CONFIGURED:'獨立 LINE 測試應用程式尚未接上；目前不開放。',SDK_UNAVAILABLE:'暫時無法載入 LINE 登入元件，請重試。',NOT_LOGGED_IN:'尚未登入，請從手機 LINE 裡開啟專用試用連結。',OUTSIDE_LINE:'已登入，但目前不在手機 LINE 內；這次不算手機驗收。',SIGNED_IN:'手機 LINE 登入檢查通過。這不代表已開放畫假。',NO_ID_TOKEN:'LINE 已登入，但尚未取得登入所需的身分憑證。',INIT_FAILED:'暫時無法初始化，請從手機 LINE 重開。'};
+const message={NOT_CONFIGURED:'獨立 LINE 測試應用程式尚未接上；目前不開放。',SDK_UNAVAILABLE:'暫時無法載入 LINE 登入元件，請重試。',NOT_LOGGED_IN:'尚未登入，請從手機 LINE 裡開啟專用試用連結。',OUTSIDE_LINE:'已登入，但目前不在手機 LINE 內；這次不算手機驗收。',SIGNED_IN:'手機 LINE 登入檢查通過。測試角色尚未驗證。',NO_ID_TOKEN:'LINE 已登入，但尚未取得登入所需的身分憑證。',INIT_FAILED:'暫時無法初始化，請從手機 LINE 重開。'};
 const status=document.getElementById('status'),btn=document.getElementById('retry');let sdkLoad=null;
 function loadSdk(){
  if(window.liff)return Promise.resolve(window.liff);
@@ -24,9 +25,36 @@ function loadSdk(){
  sdkLoad=new Promise(resolve=>{const s=document.createElement('script');const t=setTimeout(()=>{s.remove();resolve(null)},10000);s.onload=()=>{clearTimeout(t);resolve(window.liff)};s.onerror=()=>{clearTimeout(t);s.remove();resolve(null)};s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';document.head.append(s);}).then(sdk=>{if(!sdk)sdkLoad=null;return sdk;});
  return sdkLoad;
 }
+
+const verifyBtn=document.getElementById('verify'), connection=document.getElementById('connection'), roleResult=document.getElementById('role');
+let online=false, ready=false;
+function updateVerify(){verifyBtn.hidden=!(online&&ready);}
+async function proofRequest(body){
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
+ try{
+  const response=await fetch(PROOF_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+  if(!response.ok)return null;
+  return await response.json();
+ }catch(_){return null;}finally{clearTimeout(timer);}
+}
+async function checkConnection(){
+ const x=await proofRequest({});online=Boolean(x&&x.ok===false&&x.code==='INVALID_REQUEST');
+ connection.textContent=online?'唯讀驗證服務已連線；未登入不會取得角色。':'暫時連不到唯讀驗證服務，或測試尚未開啟。';updateVerify();
+}
+verifyBtn.onclick=async()=>{
+ if(!online||!ready||verifyBtn.disabled)return;
+ const sdk=window.liff, token=sdk&&sdk.isInClient()&&sdk.isLoggedIn()?sdk.getIDToken():null;
+ if(!token){roleResult.textContent='LINE 登入已失效，請在手機 LINE 重開。';return;}
+ verifyBtn.disabled=true;roleResult.textContent='正在向 LINE 驗證測試角色…';
+ const x=await proofRequest({idToken:token});
+ const pass=x&&x.ok===true&&x.role==='manager'&&x.mode==='READ_ONLY'&&x.writeEnabled===false;
+ roleResult.textContent=pass?'伺服器驗證通過：測試主管（唯讀）。':x?.code==='TESTER_NOT_ALLOWED'?'這個 LINE 帳號不在本次試用名單。':x?'伺服器未通過驗證，請確認是以試用帳號從手機 LINE 開啟。':'暫時無法取得伺服器結果，請稍後再試。';
+ verifyBtn.disabled=false;
+};
+
 async function start(){btn.disabled=true;status.textContent='正在確認 LINE 登入…';
  const valid=/^[0-9]{8,15}-[0-9A-Za-z]+$/.test(TEST_LIFF_ID)&&!TEST_LIFF_ID.startsWith('2012934551-');
- const state=await inspectPilotLogin(valid?await loadSdk():null,TEST_LIFF_ID);status.textContent=message[state];btn.hidden=state==='NOT_CONFIGURED'||state==='SIGNED_IN';btn.disabled=false;
+ const state=await inspectPilotLogin(valid?await loadSdk():null,TEST_LIFF_ID);status.textContent=message[state];btn.hidden=state==='NOT_CONFIGURED'||state==='SIGNED_IN';btn.disabled=false;ready=state==='SIGNED_IN';updateVerify();
 }
-btn.onclick=start;start();
+btn.onclick=()=>{start();checkConnection();};start();checkConnection();
 </script></body></html>
