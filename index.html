@@ -96,6 +96,12 @@ function showStaff(data){
  const results=el('section');results.dataset.staffResults='1';results.append(staffReviewContent(record));frame.append(results);
  ui.panel.replaceChildren(frame);render();
 }
+let reviewTail=Promise.resolve(),reviewNeedsSync=false;
+function enqueueReviewSave(work){const job=reviewTail.then(work);reviewTail=job.catch(()=>{});return job;}
+function scheduleReviewRecovery(){
+ if(!reviewNeedsSync||activeReviews||screen!=='MANAGER'||!refreshSafe())return;
+ void Promise.resolve().then(()=>{if(reviewNeedsSync&&refreshSafe()){lastPoll=0;return autoRefresh();}});
+}
 function renderManagerReviewRow(record,row){
  const slot=el('div',null,'review-row'),line=el('p',row.date+'：'+(statusText[row.result]||'待審核'));
  const reasonOut=el('p',row.reason||'','note');reasonOut.hidden=!row.reason;
@@ -107,20 +113,20 @@ function renderManagerReviewRow(record,row){
  async function save(decision){
   if(saving||busy)return;
   const note=reason.value.trim();if(decision==='RETURNED'&&!note){say(texts.REASON_REQUIRED);reason.focus();return;}
-  saving=true;++activeReviews;++uiEpoch;const nodes=[agree,reveal,send,reason,cancel];nodes.forEach(n=>n.disabled=true);say('儲存中…');
+  saving=true;++activeReviews;++uiEpoch;const nodes=[agree,reveal,send,reason,cancel];nodes.forEach(n=>n.disabled=true);say('排隊儲存中，可先審下一筆。');
   try{
    const args={employeeId:record.employeeId,revision:record.revision,date:row.date,result:decision};if(decision==='RETURNED')args.reason=note;
-   const reply=await request('pilotReview',args);
+   const reply=await enqueueReviewSave(()=>{say('儲存中，可先審下一筆。');return request('pilotReview',args);});
    const saved=reply?.record?.redStatus?.find(x=>x.date===row.date);
    if(reply?.mode!=='JAN27_TRIAL'||reply?.role!=='manager'||reply?.record?.revision!==record.revision||saved?.result!==decision)throw Error('SAVE_UNCONFIRMED');
    line.textContent=row.date+'：'+statusText[saved.result];reasonOut.textContent=saved.reason||'';reasonOut.hidden=!saved.reason;controls.hidden=true;delete slot.dataset.reviewEditing;record.redStatus=record.redStatus.map(x=>x.date===row.date?saved:x);const card=slot.closest('[data-employee]');if(card)card.dataset.snapshot=JSON.stringify(record);say('已儲存，可繼續審下一筆。');
-  }catch(e){say(e.message==='SAVE_UNCONFIRMED'?'目前無法確認是否已儲存，請重新載入查看。':texts[e.message]||'未確認儲存，請稍後再試。');}
-  finally{saving=false;--activeReviews;nodes.forEach(n=>n.disabled=false);}
+  }catch(e){if(['STALE','ALREADY_REVIEWED','INVALID_DECISION','SAVE_UNCONFIRMED'].includes(e.message)){reviewNeedsSync=true;setReturn(false);say('資料有更新，正在同步。這一筆沒有自動重送。');}else say(texts[e.message]||'未確認儲存，請稍後再試。');}
+  finally{saving=false;--activeReviews;nodes.forEach(n=>n.disabled=false);scheduleReviewRecovery();}
  }
  const agree=button('同意 '+row.date.slice(5),()=>save('APPROVED'));
  const label=el('label','退回原因');const reason=el('textarea');reason.maxLength=120;reason.rows=2;label.append(reason);
  const send=button('確認退回',()=>save('RETURNED'));
- const setReturn=open=>{++uiEpoch;if(open)slot.dataset.reviewEditing='1';else delete slot.dataset.reviewEditing;agree.hidden=open;reveal.hidden=open;label.hidden=!open;send.hidden=!open;cancel.hidden=!open;if(open)reason.focus();};
+ const setReturn=open=>{++uiEpoch;if(open)slot.dataset.reviewEditing='1';else delete slot.dataset.reviewEditing;agree.hidden=open;reveal.hidden=open;label.hidden=!open;send.hidden=!open;cancel.hidden=!open;if(open)reason.focus();else scheduleReviewRecovery();};
  const reveal=button('退回 '+row.date.slice(5),()=>setReturn(true)),cancel=button('取消退回',()=>setReturn(false));
  setReturn(false);controls.append(agree,reveal,label,send,cancel);slot.append(controls,notice);return slot;
 }
@@ -142,7 +148,7 @@ function managerBindingCards(host,items){
 function mergeManagerSnapshot(bindings,records){
  let root=ui.panel.querySelector('[data-manager-view]');
  const previousY=window.scrollY;
- if(!root){root=el('div');root.dataset.managerView='1';const binding=el('div'),review=el('div');binding.dataset.bindingSync='1';review.dataset.reviewSync='1';root.append(el('h2','綁定待核對'),el('p','請先核對本人，再核准員編與 LINE 的綁定。','note'),refreshButton(),binding,el('h2','指定假審核'),review);ui.panel.replaceChildren(root);}
+ if(!root){root=el('div');root.dataset.managerView='1';const binding=el('div'),review=el('div');binding.dataset.bindingSync='1';review.dataset.reviewSync='1';root.append(el('h2','綁定待核對'),el('p','請先核對本人，再核准員編與 LINE 的綁定。','note'),refreshButton(),binding,el('h2','指定假審核'),el('p','可連續點選，系統依序儲存。','note'),review);ui.panel.replaceChildren(root);}
  const binding=root.querySelector('[data-binding-sync]'),review=root.querySelector('[data-review-sync]');
  const bg=JSON.stringify(bindings)!==binding.dataset.snapshot;managerBindingCards(binding,bindings);
  const previous=new Map([...review.children].map(n=>[n.dataset.employee,n]));let modified=bg;
@@ -170,7 +176,7 @@ async function autoRefresh(){
  const stamp=uiEpoch,current=screen;polling=true;lastPoll=Date.now();
  const still=()=>stamp===uiEpoch&&screen===current&&refreshSafe();
  try{
-  if(current==='MANAGER'){const s=await managerSnapshot();if(still())mergeManagerSnapshot(s.bindings,s.records);}
+  if(current==='MANAGER'){const s=await managerSnapshot();if(still()){mergeManagerSnapshot(s.bindings,s.records);reviewNeedsSync=false;}}
   if(current==='STAFF'){const s=await loadStaffSnapshot();if(still())mergeStaffSnapshot(s);}
   if(current==='PENDING'){
    const info=await request('getBindingStatus');if(still()&&info.status!=='PENDING')await run(route);
