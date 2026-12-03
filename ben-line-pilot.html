@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Ben V2.0｜中茂店手機試用</title>
+<style>:root{font:17px/1.65 system-ui,sans-serif;color:#193128;background:#edf6f1}body{margin:0;padding:clamp(12px,5vw,28px)}main{background:#fff;border-radius:18px;padding:24px;max-width:450px;margin:auto}h1{font-size:1.55rem;line-height:1.3;margin:10px 0}.tag{border-radius:8px;background:#ffefc6;color:#704700;padding:3px 8px;font-weight:bold}button{width:100%;min-height:48px;border:0;border-radius:9px;background:#1c624a;color:#fff;font:inherit;padding:7px 12px}button:disabled{opacity:.6}output{display:block;margin-top:12px}</style></head>
+<body><main><span class="tag">測試專用 · 不接正式班表</span><h1>中茂店｜手機試用入口</h1><p>這一階段只確認 LINE 內能登入；不把憑證傳給 Ben 後端，不顯示身分資料，也不寫入任何畫假。</p><button type="button" id="retry" hidden>重新檢查</button><output id="status" aria-live="polite">正在確認測試設定…</output></main>
+<script>
+"use strict";
+const TEST_LIFF_ID = '2012947676-EdpE2Z32';
+async function inspectPilotLogin(sdk,liffId){
+ if(!/^d{8,15}-[0-9A-Za-z]+$/.test(liffId)||liffId.startsWith('2012934551-'))return 'NOT_CONFIGURED';
+ if(!sdk||typeof sdk.init!=='function')return 'SDK_UNAVAILABLE';
+ let timer;
+ try{
+  await Promise.race([sdk.init({liffId}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),12000)})]);
+  if(!sdk.isLoggedIn())return 'NOT_LOGGED_IN';
+  if(!sdk.isInClient())return 'OUTSIDE_LINE';
+  return sdk.getIDToken()?'SIGNED_IN':'NO_ID_TOKEN';
+ }catch(_){return 'INIT_FAILED';}finally{clearTimeout(timer);}
+}
+const message={NOT_CONFIGURED:'獨立 LINE 測試應用程式尚未接上；目前不開放。',SDK_UNAVAILABLE:'暫時無法載入 LINE 登入元件，請重試。',NOT_LOGGED_IN:'尚未登入，請從手機 LINE 裡開啟專用試用連結。',OUTSIDE_LINE:'已登入，但目前不在手機 LINE 內；這次不算手機驗收。',SIGNED_IN:'手機 LINE 登入檢查通過。這不代表已開放畫假。',NO_ID_TOKEN:'LINE 已登入，但尚未取得登入所需的身分憑證。',INIT_FAILED:'暫時無法初始化，請從手機 LINE 重開。'};
+const status=document.getElementById('status'),btn=document.getElementById('retry');let sdkLoad=null;
+function loadSdk(){
+ if(window.liff)return Promise.resolve(window.liff);
+ if(sdkLoad)return sdkLoad;
+ sdkLoad=new Promise(resolve=>{const s=document.createElement('script');const t=setTimeout(()=>{s.remove();resolve(null)},10000);s.onload=()=>{clearTimeout(t);resolve(window.liff)};s.onerror=()=>{clearTimeout(t);s.remove();resolve(null)};s.src='https://static.line-scdn.net/liff/edge/2/sdk.js';document.head.append(s);}).then(sdk=>{if(!sdk)sdkLoad=null;return sdk;});
+ return sdkLoad;
+}
+async function start(){btn.disabled=true;status.textContent='正在確認 LINE 登入…';
+ const valid=/^d{8,15}-[0-9A-Za-z]+$/.test(TEST_LIFF_ID)&&!TEST_LIFF_ID.startsWith('2012934551-');
+ const state=await inspectPilotLogin(valid?await loadSdk():null,TEST_LIFF_ID);status.textContent=message[state];btn.hidden=state==='NOT_CONFIGURED'||state==='SIGNED_IN';btn.disabled=false;
+}
+btn.onclick=start;start();
+</script></body></html>
