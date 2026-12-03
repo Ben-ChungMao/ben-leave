@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Ben V2.0｜中茂店手機試用</title>
 <style>:root{font:17px/1.65 system-ui,sans-serif;color:#193128;background:#edf6f1}body{margin:0;padding:clamp(12px,5vw,28px)}main{background:#fff;border-radius:18px;padding:24px;max-width:450px;margin:auto}h1{font-size:1.55rem;line-height:1.3;margin:10px 0}.tag{border-radius:8px;background:#ffefc6;color:#704700;padding:3px 8px;font-weight:bold}button{width:100%;min-height:48px;border:0;border-radius:9px;background:#1c624a;color:#fff;font:inherit;padding:7px 12px}button:disabled{opacity:.6}output{display:block;margin-top:12px}</style></head>
-<body><main><span class="tag">測試專用 · 不接正式班表</span><h1>中茂店｜手機試用入口</h1><p>這一階段只驗證測試角色。按下「驗證測試角色」後，才會把短效登入憑證用 HTTPS 送到獨立驗證服務。不顯示或儲存憑證，也不讀寫畫假。</p><button type="button" id="retry" hidden>重新檢查</button><output id="status" aria-live="polite">正在確認測試設定…</output><p id="connection" aria-live="polite">正在檢查唯讀驗證連線…</p><button type="button" id="verify" hidden>驗證測試角色</button><output id="role" aria-live="polite"></output></main>
+<body><main><span class="tag">測試專用 · 不接正式班表</span><h1>中茂店｜手機試用入口</h1><p>這一階段只驗證測試角色。按下「驗證測試角色」後，才會把短效登入憑證用 HTTPS 送到獨立驗證服務。不顯示或儲存憑證，也不讀寫畫假。</p><button type="button" id="retry" hidden>重新檢查</button><output id="status" aria-live="polite">正在確認測試設定…</output><p id="connection" aria-live="polite">正在檢查唯讀驗證連線…</p><button type="button" id="verify" hidden>驗證測試角色</button><output id="role" aria-live="polite"></output><details id="staff-consent" hidden style="margin-top:16px"><summary>首次加入唯讀員工測試</summary><p>同意後，手機會產生一組測試識別碼。只有你主動把它私下交給以揚，才用於加入唯讀測試名單。這裡不會顯示或傳送原始 LINE ID、密碼或登入憑證，也不會讀寫畫假。</p><button type="button" id="staff-opt-in">同意並產生測試識別碼</button><div id="staff-code-wrap" hidden style="margin-top:12px"><label for="staff-code">測試識別碼</label><input id="staff-code" type="text" readonly autocomplete="off" spellcheck="false" style="box-sizing:border-box;width:100%;font-size:16px"><button type="button" id="staff-copy" style="margin-top:8px">複製測試識別碼</button></div><p id="staff-feedback" role="status"></p></details></main>
 <script>
 "use strict";
 const TEST_LIFF_ID = '2012947676-EdpE2Z32';
@@ -28,7 +28,7 @@ function loadSdk(){
 
 const verifyBtn=document.getElementById('verify'), connection=document.getElementById('connection'), roleResult=document.getElementById('role');
 let online=false, ready=false;
-function updateVerify(){verifyBtn.hidden=!(online&&ready);}
+function updateVerify(){verifyBtn.hidden=!(online&&ready); staffConsent.hidden=!ready; if(!ready)clearStaffCode();}
 async function proofRequest(body){
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),12000);
  try{
@@ -64,5 +64,31 @@ async function start(){btn.disabled=true;status.textContent='正在確認 LINE �
  const valid=/^[0-9]{8,15}-[0-9A-Za-z]+$/.test(TEST_LIFF_ID)&&!TEST_LIFF_ID.startsWith('2012934551-');
  const state=await inspectPilotLogin(valid?await loadSdk():null,TEST_LIFF_ID);status.textContent=message[state];btn.hidden=state==='NOT_CONFIGURED'||state==='SIGNED_IN';btn.disabled=false;ready=state==='SIGNED_IN';updateVerify();
 }
+const staffConsent=document.getElementById('staff-consent');
+const staffOptIn=document.getElementById('staff-opt-in'),staffCode=document.getElementById('staff-code');
+const staffWrap=document.getElementById('staff-code-wrap'),staffFeedback=document.getElementById('staff-feedback');
+function clearStaffCode(){staffCode.value='';staffWrap.hidden=true;staffFeedback.textContent='';}
+async function makeStaffCode(sdk,cryptoApi){
+ if(!sdk?.isInClient()||!sdk.isLoggedIn()||!cryptoApi?.subtle)throw new Error('NOT_READY');
+ const p=sdk.getDecodedIDToken();
+ if(!p||p.iss!=='https://access.line.me'||String(p.aud)!==TEST_LIFF_ID.split('-')[0]||!Number.isFinite(p.exp)||p.exp<=Date.now()/1000||!/^U[0-9a-f]{32}$/i.test(p.sub))throw new Error('INVALID_LOGIN');
+ const digest=await cryptoApi.subtle.digest('SHA-256',new TextEncoder().encode(p.sub));
+ return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+}
+let staffAttempt=0;
+staffConsent.addEventListener('toggle',()=>{if(!staffConsent.open){++staffAttempt;clearStaffCode();}});
+window.addEventListener('pagehide',()=>{++staffAttempt;clearStaffCode();});
+staffOptIn.addEventListener('click',async()=>{
+ if(!ready||!staffConsent.open||staffOptIn.disabled)return;
+ const attempt=++staffAttempt;clearStaffCode();staffOptIn.disabled=true;
+ try{const result=await makeStaffCode(window.liff,window.crypto);if(attempt!==staffAttempt||!staffConsent.open||!ready)return;staffCode.value=result;staffWrap.hidden=false;staffFeedback.textContent='請只把這組測試識別碼私下交給以揚。';}
+ catch(_){if(attempt===staffAttempt)staffFeedback.textContent='無法產生識別碼，請用手機 LINE 重開測試頁。';}
+ finally{staffOptIn.disabled=false;}
+});
+document.getElementById('staff-copy').addEventListener('click',async()=>{
+ if(!staffCode.value||staffWrap.hidden)return;
+ try{await navigator.clipboard.writeText(staffCode.value);staffFeedback.textContent='已複製。請只私下交給以揚。';}
+ catch(_){staffCode.focus();staffCode.select();staffFeedback.textContent='請長按選取的識別碼並複製。';}
+});
 btn.onclick=()=>{start();checkConnection();};start();checkConnection();
 </script></body></html>
