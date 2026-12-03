@@ -1,293 +1,108 @@
-
-<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ben V2.0 LINE 身分驗證</title>
-
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>朵頤中茂店｜1 月畫假</title>
 <style>
-* {
-  box-sizing: border-box;
-}
-body {
-  margin: 0;
-  padding: 24px;
-  background: #eef2f7;
-  font-family: system-ui, sans-serif;
-  color: #1e293b;
-}
-.card {
-  max-width: 480px;
-  margin: 40px auto;
-  padding: 28px;
-  background: white;
-  border-radius: 24px;
-  box-shadow: 0 12px 40px #0000000a;
-}
-h1 {
-  margin: 0 0 16px;
-  font-size: 32px;
-}
-p {
-  color: #64748b;
-  line-height: 1.6;
-}
-button {
-  width: 100%;
-  padding: 18px;
-  border: 0;
-  border-radius: 14px;
-  background: #06c755;
-  color: white;
-  font-size: 17px;
-  font-weight: bold;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: .5;
-}
-pre {
-  margin: 20px 0 0;
-  padding: 18px;
-  border-radius: 14px;
-  background: #0f172a;
-  color: #86efac;
-  font-size: 14px;
-  line-height: 1.9;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-</style>
-</head>
-
-<body>
-
-<div class="card">
-  <h1>Ben V2.0</h1>
-  <p>
-    中茂店智慧營運系統<br>
-    LINE 前後端身分驗證測試
-  </p>
-
-  <button id="testButton" onclick="startTest()">
-    開始 LINE 身分驗證測試
-  </button>
-
-  <pre id="log">等待開始測試...</pre>
-</div>
-
+:root{font:16px/1.55 system-ui,sans-serif;color:#16372d;background:#edf6f1}body{margin:0;padding:12px}[hidden]{display:none!important}main{background:white;max-width:460px;margin:auto;border-radius:16px;padding:18px}h1{font-size:1.45rem;margin:8px 0}h2{font-size:1.15rem;margin:11px 0}p{margin:8px 0}button,input,textarea{font:inherit}button{cursor:pointer;min-height:44px;border:0;border-radius:9px;background:#176348;color:white;padding:7px 10px}button:disabled{opacity:.58;cursor:default}.wide{width:100%}.row{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.card{padding:10px;border:1px solid #d9e5de;border-radius:10px;margin:9px 0}.tag{display:inline-block;background:#fff0d1;color:#704700;padding:2px 8px;border-radius:6px;font-size:.85rem}.note{color:#425d50;font-size:.88rem}label{display:block}input,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid #6f897c;border-radius:8px;margin:5px 0}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:7px 0}.week{text-align:center;font-size:.79rem;font-weight:650}.modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}.modes button{border:2px solid transparent}.modes button[aria-pressed=true]{border-color:currentColor}.must{background:#fce5e6;color:#831e2a}.want{background:#e5efff;color:#16447d}.day{min-width:0;aspect-ratio:1/1.1;padding:0;line-height:1.1;background:#fff;border:1px solid #d3e2d8;color:#17382e;display:grid;place-content:center;gap:1px;font-size:.88rem}.day small{font-size:.62rem;min-height:11px}.day[data-holiday=true]{background:#fff9ed;color:#8a451c}.day[data-choice=red]{background:#fce5e6;color:#831e2a;border-color:#ad5361}.day[data-choice=blue]{background:#e5efff;color:#16447d;border-color:#6f94c3}.warning{color:#8a1f27;min-height:1.2em;font-size:.86rem}button:focus-visible{outline:3px solid #172e94;outline-offset:2px}@media(max-width:390px){body{padding:7px}main{padding:11px}.grid{gap:3px}}
+</style></head><body><main><span class="tag">中茂店 · 幹部試行</span><h1>2027 年 1 月畫假</h1><p class="note">只收畫假意願，供排班參考，不會改正式班表。收件截止：12/3 晚上 11:59。</p><button class="wide" id="start" type="button">開始 LINE 畫假</button><p id="status" class="note" role="status" aria-live="polite"></p><section id="panel"></section></main>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
-const LIFF_ID = '2012934551-BXDcwjnq';
-
-const API_URL =
-  'https://script.google.com/macros/s/AKfycbwDH4s_EJRdVaEb-_rtWNEPXW5RLRC2gR4_IYbBYuArugOcQ_pMZ_vgMEQQhb7wXIjU9w/exec';
-
-const logBox = document.getElementById('log');
-const button = document.getElementById('testButton');
-
-function log(message) {
-  logBox.textContent += message + '\n';
+'use strict';
+const LIFF_ID="2012934551-BXDcwjnq";
+const API_URL="https://script.google.com/macros/s/AKfycbwDH4s_EJRdVaEb-_rtWNEPXW5RLRC2gR4_IYbBYuArugOcQ_pMZ_vgMEQQhb7wXIjU9w/exec";
+const ui={start:document.getElementById('start'),status:document.getElementById('status'),panel:document.getElementById('panel')};
+const texts={PILOT_CLOSED:'試行尚未開放，請等主管通知。',NOT_ELIGIBLE:'這個帳號不在這次試行名單。',FORBIDDEN:'這個帳號沒有權限。',NOT_ACCEPTING:'目前不在可送出的時間。',INVALID_DAYS:'請至少選 1 天指定假，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',STALE:'這筆資料已更新，請重新載入後再操作。',ALREADY_REVIEWED:'這天已審核，請重新載入。',REASON_REQUIRED:'退回須填原因，最多 120 字。',BUSY:'系統忙碌，請稍後再試。'};
+const statusText={APPROVED:'同意',RETURNED:'退回',PENDING:'待審核'};
+let busy=false,ready=false;
+function viewForBinding(status,permission){
+ if(status==='PILOT_CLOSED'||status==='NOT_ELIGIBLE'||status==='PENDING'||status==='UNBOUND')return status;
+ if(status==='BOUND')return permission==='管理者'?'MANAGER':'STAFF';
+ return 'NOT_ELIGIBLE';
 }
-
-function timeout(promise, ms, message) {
-  let timer;
-
-  return Promise.race([
-    promise,
-    new Promise((resolve, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(message)),
-        ms
-      );
-    })
-  ]).finally(() => clearTimeout(timer));
+function el(tag,text,cls){const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;if(tag==='button')x.type='button';return x;}
+function button(label,fn,cls){const b=el('button',label,cls);b.addEventListener('click',fn);return b;}
+function tell(x){ui.status.textContent=x;}
+async function request(action,args={}){
+ if(!ready||!window.liff?.isInClient()||!window.liff.isLoggedIn())throw Error('LINE_REQUIRED');
+ const token=window.liff.getIDToken();if(!token)throw Error('LINE_REQUIRED');
+ const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const response=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:controller.signal,body:JSON.stringify({...args,action,idToken:token})});
+  const data=await response.json();if(!data||data.success!==true)throw Error(data?.code||'REQUEST_FAILED');return data;
+ }finally{clearTimeout(timer);}
 }
-
-async function startTest() {
-
-  button.disabled = true;
-  logBox.textContent = '';
-
-  try {
-
-    log('===== Ben V2.0 串接測試 =====');
-    log('');
-
-    if (typeof liff === 'undefined') {
-      throw new Error('LINE SDK 載入失敗');
-    }
-
-    log('✅ LINE SDK 已載入');
-    log('正在初始化 LIFF...');
-
-    await timeout(
-      liff.init({ liffId: LIFF_ID }),
-      15000,
-      'LIFF 初始化逾時'
-    );
-
-    log('✅ LIFF 初始化成功');
-
-    log(
-      'LINE 內建瀏覽器：' +
-      (liff.isInClient() ? '是' : '否')
-    );
-
-    if (!liff.isLoggedIn()) {
-
-      log('正在前往 LINE 登入...');
-
-      liff.login({
-        redirectUri:
-          'https://ben-chungmao.github.io/ben-leave/'
-      });
-
-      return;
-    }
-
-    log('✅ LINE 已登入');
-
-    const idToken = liff.getIDToken();
-
-    if (!idToken) {
-      throw new Error('無法取得 ID Token');
-    }
-
-    log('✅ 成功取得 ID Token');
-    log('');
-    log('正在連線 Ben V2.0 後端...');
-
-    const response = await timeout(
-      fetch(API_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type':
-            'text/plain;charset=UTF-8'
-        },
-        body: JSON.stringify({
-          action: 'verifyLine',
-          idToken: idToken
-        }),
-        redirect: 'follow',
-        credentials: 'omit'
-      }),
-      30000,
-      '後端連線逾時'
-    );
-
-    log('HTTP 狀態：' + response.status);
-
-    if (!response.ok) {
-      throw new Error('後端 HTTP 回應異常');
-    }
-
-    let result;
-
-    try {
-      result = await response.json();
-    } catch {
-      throw new Error('後端未回傳有效 JSON');
-    }
-
-    log('✅ 後端成功回傳資料');
-
-    if (
-      result.success !== true ||
-      result.verified !== true
-    ) {
-      log('❌ 後端身分驗證未通過');
-      return;
-    }
-
-log('✅ LINE 官方身分驗證成功');
-
-log('');
-log('🔎 正在查詢員工綁定狀態...');
-
-const bindingResponse = await timeout(
-  fetch(API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/plain;charset=utf-8'
-    },
-    body: JSON.stringify({
-      action: 'getBindingStatus',
-      idToken: idToken
-    }),
-    redirect: 'follow',
-    credentials: 'omit'
-  }),
-  30000,
-  '查詢員工綁定狀態逾時'
-);
-
-if (!bindingResponse.ok) {
-  throw new Error('綁定狀態查詢 HTTP ' + bindingResponse.status);
+async function run(fn){
+ if(busy)return;busy=true;ui.start.disabled=true;ui.panel.inert=true;
+ try{await fn();}catch(e){if(!ui.panel.childNodes.length){ui.start.hidden=false;ui.start.textContent='重試 LINE 連線';}tell(texts[e.message]||(e.message==='LINE_REQUIRED'?'請用你自己的手機 LINE 開啟。':'操作未完成。請重試，或請主管確認員編和開放時間。'));}finally{busy=false;ui.start.disabled=false;ui.panel.inert=false;}
 }
-
-let bindingResult;
-
-try {
-  bindingResult = await bindingResponse.json();
-} catch (error) {
-  throw new Error('綁定狀態回傳格式無效');
+function refreshButton(){return button('重新載入',()=>run(route));}
+function noAccess(message){ui.panel.replaceChildren(el('p',message),refreshButton());}
+async function route(){
+ ui.panel.replaceChildren();
+ const info=await request('getBindingStatus');tell('');
+ const view=viewForBinding(info.status,info.employee?.permission);
+ if(view==='UNBOUND'){showBind();return;}
+ if(view==='PENDING'){noAccess('已送出綁定，等主管核對。核准後點重新載入即可。');return;}
+ if(view==='MANAGER'){await showManager();return;}
+ if(view==='STAFF'){
+  const data=await request('pilotLoad');if(data.mode!=='JAN27_TRIAL'||data.role!=='staff'||!data.record)throw Error('FORBIDDEN');showStaff(data);return;
+ }
+ noAccess(texts[view]);
 }
-
-if (
-  bindingResult.success !== true ||
-  bindingResult.verified !== true
-) {
-  throw new Error(
-    bindingResult.message || '無法確認員工綁定狀態'
-  );
+function showBind(){
+ const form=el('form'),label=el('label','員工編號'),input=el('input'),send=el('button','申請綁定','wide');input.required=true;input.maxLength=30;input.autocomplete='off';input.spellcheck=false;input.id='employee-id';label.htmlFor=input.id;send.type='submit';
+ form.append(el('h2','第一次使用：綁定員工身分'),el('p','你的 LINE 帳號會與員編綁定，主管核准後才開放畫假。不用收信；以後同一個 LINE 不必再填。','note'),label,input,send);
+ form.addEventListener('submit',e=>{e.preventDefault();run(async()=>{
+  const employeeId=input.value.trim();if(!/^[A-Za-z0-9_-]{1,30}$/.test(employeeId)){tell('請填寫正確員工編號。');return;}
+  const r=await request('requestBinding',{employeeId});if(r.status!=='PENDING'&&r.status!=='BOUND')throw Error('REQUEST_FAILED');await route();
+ });});ui.panel.replaceChildren(form);
 }
-
-log('✅ 員工綁定狀態查詢成功');
-
-if (bindingResult.status === 'BOUND') {
-
-  log('🎉 LINE 帳號已完成員工綁定！');
-
-  if (bindingResult.employee) {
-    log('員工姓名：' + bindingResult.employee.name);
-    log('員工編號：' + bindingResult.employee.employeeId);
-    log('身分權限：' + bindingResult.employee.permission);
-  }
-
-} else if (bindingResult.status === 'PENDING') {
-
-  log('⏳ LINE 綁定申請等待主管核准');
-
-} else if (bindingResult.status === 'UNBOUND') {
-
-  log('📌 此 LINE 帳號尚未綁定員工身分');
-  log('下一步：進行員工身分綁定申請');
-
-} else {
-
-  throw new Error('未知的員工綁定狀態');
-
+function holiday(d){const n=new Date(d+'T00:00:00Z').getUTCDay();return d==='2027-01-01'||n===0||n===6;}
+function showStaff(data){
+ const record=data.record, picks=new Map(), frame=el('div'), grid=el('div','','grid'),modeBtns=el('div','','modes'), hint=el('p','','warning');hint.setAttribute('role','status');
+ record.red.forEach(d=>picks.set(d,'red'));record.blue.forEach(d=>picks.set(d,'blue'));let mode='red';const days=[];
+ const read=k=>[...picks].filter(x=>x[1]===k).map(x=>x[0]).sort();const baseline=JSON.stringify([read('red'),read('blue')]);
+ const red=button('',()=>{mode='red';hint.textContent='';render();},'must'),blue=button('',()=>{mode='blue';hint.textContent='';render();},'want');modeBtns.append(red,blue);
+ const save=button('送出畫假意願',()=>run(async()=>{
+  const r=await request('pilotSubmit',{revision:record.revision,red:read('red'),blue:read('blue')});if(r.mode!=='JAN27_TRIAL'||r.role!=='staff'||!r.record)throw Error('FORBIDDEN');showStaff(r);tell('已送出畫假意願，不會修改正式班表。');
+ }),'wide');
+ const render=()=>{const r=read('red'),b=read('blue');red.textContent='指定｜剩 '+(3-r.length)+' 天';blue.textContent='希望｜剩 '+(5-b.length)+' 天';red.setAttribute('aria-pressed',String(mode==='red'));blue.setAttribute('aria-pressed',String(mode==='blue'));save.disabled=!data.accepting||!r.length||JSON.stringify([r,b])===baseline;
+  for(const {k,day,tag,btn} of days){const v=picks.get(k),name=v==='red'?'指定':v==='blue'?'希望':'未選';if(v)btn.dataset.choice=v;else delete btn.dataset.choice;tag.textContent=v?name:'';btn.setAttribute('aria-label','1 月 '+day+' 日，'+name+(holiday(k)?'，假日':''));btn.setAttribute('aria-pressed',String(!!v));}
+ };
+ for(const d of ['日','一','二','三','四','五','六'])grid.append(el('span',d,'week'));
+ for(let i=0;i<5;i++){const blank=el('span');blank.setAttribute('aria-hidden','true');grid.append(blank);}
+ for(let day=1;day<=31;day++){
+  const k='2027-01-'+String(day).padStart(2,'0'),tag=el('small');const btn=button('',()=>{
+   if(!data.accepting)return;hint.textContent='';if(picks.get(k)===mode){picks.delete(k);render();return;}
+   if(read(mode).length>=(mode==='red'?3:5)){hint.textContent=mode==='red'?'指定最多 3 天。':'希望最多 5 天。';return;}
+   if(mode==='red'&&holiday(k)&&read('red').filter(holiday).length>=2){hint.textContent='假日指定最多 2 天。';return;}
+   picks.set(k,mode);render();
+  },'day');btn.disabled=!data.accepting;btn.dataset.holiday=String(holiday(k));btn.append(el('span',String(day)),tag);grid.append(btn);days.push({k,day,tag,btn});
+ }
+ frame.append(el('h2','紅藍月曆'),el('p',data.accepting?'選類別再點日期；同色再點可取消。週末和元旦算假日。':'目前僅可查看紀錄和審核結果。','note'),modeBtns,grid,hint,save,refreshButton());
+ if(record.revision){frame.append(el('h2','我的指定假審核結果'));for(const row of record.redStatus){const info=el('div',null,'card');info.append(el('strong',row.date+'：'+(statusText[row.result]||'待審核')));if(row.result==='RETURNED'&&row.reason)info.append(el('p',row.reason));frame.append(info);}}
+ ui.panel.replaceChildren(frame);render();
 }
-
-log('');
-log('🎉 Ben V2.0 LINE 身分驗證完成！');
-
-  } catch (error) {
-
-    log('');
-    log('❌ 測試失敗');
-    log('錯誤：' + error.message);
-
-  } finally {
-
-    button.disabled = false;
-
-  }
+async function showManager(){
+ const root=el('div');root.append(el('h2','綁定待核對'),el('p','請先核對本人，再核准員編與 LINE 的綁定。','note'),refreshButton());
+ const b=await request('listPendingBindings');if(!Array.isArray(b.bindings))throw Error('FORBIDDEN');
+ if(!b.bindings.length)root.append(el('p','目前沒有待綁定的申請。','note'));
+ for(const item of b.bindings){const card=el('div',null,'card'),actions=el('div',null,'row');card.append(el('strong',item.name+'（'+item.employeeId+'）'));
+  for(const [action,label] of [['approveBinding','核准綁定'],['rejectBinding','拒絕綁定']])actions.append(button(label,()=>{if(!confirm(label+'：'+item.name+'？'))return;run(async()=>{await request(action,{bindingKey:item.bindingKey});await showManager();tell('已處理綁定。');});}));card.append(actions);root.append(card);
+ }
+ root.append(el('h2','指定假審核'));ui.panel.replaceChildren(root);
+ let data;try{data=await request('pilotReviewList');}catch(e){root.append(el('p',texts[e.message]||'畫假審核暫時無法載入。','note'));return;}
+ if(data.mode!=='JAN27_TRIAL'||data.role!=='manager'||!Array.isArray(data.records))throw Error('FORBIDDEN');
+ if(!data.records.length)root.append(el('p','目前還沒有畫假意願。','note'));
+ for(const record of data.records){const card=el('div',null,'card');card.append(el('h2',record.name),el('p','希望假僅供排班參考：'+(record.blue.map(d=>d.slice(5)).join('、')||'無'),'note'));
+  for(const row of record.redStatus){card.append(el('p',row.date+'：'+(statusText[row.result]||'待審核')));if(row.reason)card.append(el('p',row.reason,'note'));
+   if(row.result==='PENDING'){
+    const form=el('div',null,'row');form.append(button('同意 '+row.date.slice(5),()=>run(async()=>{await request('pilotReview',{employeeId:record.employeeId,revision:record.revision,date:row.date,result:'APPROVED'});await showManager();tell('審核已儲存。');})));
+    const reveal=button('退回 '+row.date.slice(5),()=>{reveal.hidden=true;label.hidden=false;send.hidden=false;reason.focus();});const label=el('label','退回原因');const reason=el('textarea');reason.maxLength=120;reason.rows=2;label.append(reason);const send=button('確認退回',()=>run(async()=>{if(!reason.value.trim()){tell(texts.REASON_REQUIRED);return;}await request('pilotReview',{employeeId:record.employeeId,revision:record.revision,date:row.date,result:'RETURNED',reason:reason.value.trim()});await showManager();tell('審核已儲存。');}));label.hidden=true;send.hidden=true;form.append(reveal,label,send);card.append(form);
+   }
+  }root.append(card);
+ }
 }
-</script>
-
-</body>
-</html>
+ui.start.addEventListener('click',()=>run(async()=>{
+ if(!window.liff)throw Error('LINE_REQUIRED');if(!ready)await window.liff.init({liffId:LIFF_ID});
+ if(!window.liff.isInClient()||!window.liff.isLoggedIn())throw Error('LINE_REQUIRED');ready=true;await route();ui.start.hidden=true;
+}));
+</script></body></html>
