@@ -1,6 +1,15 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Ben V2.0｜中茂店手機試用</title>
-<style>:root{font:17px/1.65 system-ui,sans-serif;color:#193128;background:#edf6f1}body{margin:0;padding:clamp(12px,5vw,28px)}main{background:#fff;border-radius:18px;padding:24px;max-width:450px;margin:auto}h1{font-size:1.55rem;line-height:1.3;margin:10px 0}.tag{border-radius:8px;background:#ffefc6;color:#704700;padding:3px 8px;font-weight:bold}button{width:100%;min-height:48px;border:0;border-radius:9px;background:#1c624a;color:#fff;font:inherit;padding:7px 12px}button:disabled{opacity:.6}output{display:block;margin-top:12px}</style><style>#dummy-form{background:#f2f8f2;border-radius:12px;padding:14px;margin:14px 0}#dummy-form h2{font-size:1.15rem;margin:0}#dummy-days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}#dummy-days label{border:1px solid #cadad0;border-radius:6px;padding:4px;display:grid}#dummy-days select{font:inherit;min-width:0}#dummy-result button{margin:4px 0}</style></head>
+<style>:root{font:17px/1.65 system-ui,sans-serif;color:#193128;background:#edf6f1}body{margin:0;padding:clamp(12px,5vw,28px)}main{background:#fff;border-radius:18px;padding:24px;max-width:450px;margin:auto}h1{font-size:1.55rem;line-height:1.3;margin:10px 0}.tag{border-radius:8px;background:#ffefc6;color:#704700;padding:3px 8px;font-weight:bold}button{width:100%;min-height:48px;border:0;border-radius:9px;background:#1c624a;color:#fff;font:inherit;padding:7px 12px}button:disabled{opacity:.6}output{display:block;margin-top:12px}</style><style>#dummy-form{background:#f2f8f2;border-radius:12px;padding:14px;margin:14px 0}#dummy-form h2{font-size:1.15rem;margin:0}#dummy-days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}#dummy-days label{border:1px solid #cadad0;border-radius:6px;padding:4px;display:grid}#dummy-days select{font:inherit;min-width:0}#dummy-result button{margin:4px 0}</style><style>
+#dummy-form #dummy-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0}
+.cal-frame{margin:14px 0}.cal-frame h3{margin:7px 0;font-size:1.1rem}.cal-note{margin:5px 0;color:#41564d;font-size:.85rem}
+.cal-modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}.cal-modes button{padding:7px 3px;font-size:.84rem;border:2px solid transparent;font-weight:650}.cal-modes .cal-red{background:#fbe5e5;color:#832727}.cal-modes .cal-blue{background:#e5efff;color:#173f82}.cal-modes button[aria-pressed=true]{border-color:currentColor}
+.cal-week{text-align:center;font-size:.78rem;font-weight:bold;color:#50655b}.cal-week.cal-weekend{color:#99522b}
+#dummy-days .cal-day{aspect-ratio:1/1.1;min-height:43px;display:grid;place-content:center;gap:0;background:#fff;color:#15352a;padding:0;border:1px solid #d3ddd7;font-size:.87rem;margin:0;border-radius:7px;line-height:1.2;font-variant-numeric:tabular-nums}
+#dummy-days .cal-day small{min-height:11px;font-size:.62rem}#dummy-days .cal-day[data-holiday=true]:not([data-pick]){color:#96542b;background:#fffbf3}#dummy-days .cal-day[data-pick=red]{background:#fbe5e5;color:#832727;border-color:#c76e6e}#dummy-days .cal-day[data-pick=blue]{background:#e5efff;color:#173f82;border-color:#7090c1}#dummy-days .cal-day:focus-visible,.cal-modes button:focus-visible{outline:3px solid #102b67;outline-offset:1px}
+#dummy-form .cal-error{margin:4px 0;min-height:1.25em;color:#8b2323;font-size:.85rem}main.cal-preview > :not(#dummy-form):not(.tag):not(h1){display:none}main.cal-preview #dummy-form>p:first-of-type{font-size:.88rem}
+@media(max-width:390px){body{padding:8px}main{padding:12px}#dummy-form{padding:9px}#dummy-form #dummy-days{gap:3px}}
+</style></head>
 <body><main><span class="tag">測試專用 · 不接正式班表</span><h1>中茂店｜手機試用入口</h1><p>此頁不接正式畫假。按下演練或唯讀驗證按鈕後，才會用 HTTPS 驗證短效 LINE 登入憑證；不顯示或儲存憑證。</p><button type="button" id="retry" hidden>重新檢查</button><output id="status" aria-live="polite">正在確認測試設定…</output><section id="dummy-form" hidden><h2>假資料畫假演練</h2><p>只選測試日期，不會修改正式班表。開啟演練時會以 LINE 驗證測試身分。</p><button type="button" id="dummy-load">開始畫假演練</button><p role="status" id="dummy-status"></p><div id="dummy-result"></div></section><p id="dummy-probe" role="status" hidden></p><p id="connection" aria-live="polite">正在檢查唯讀驗證連線…</p><button type="button" id="verify" hidden>驗證測試角色</button><output id="role" aria-live="polite"></output><details id="staff-consent" hidden style="margin-top:16px"><summary>首次加入唯讀員工測試</summary><p>同意後，手機會產生一組測試識別碼。只有你主動把它私下交給以揚，才用於加入唯讀測試名單。這裡不會顯示或傳送原始 LINE ID、密碼或登入憑證，也不會讀寫畫假。</p><button type="button" id="staff-opt-in">同意並產生測試識別碼</button><div id="staff-code-wrap" hidden style="margin-top:12px"><label for="staff-code">測試識別碼</label><input id="staff-code" type="text" readonly autocomplete="off" spellcheck="false" style="box-sizing:border-box;width:100%;font-size:16px"><button type="button" id="staff-copy" style="margin-top:8px">複製測試識別碼</button></div><p id="staff-feedback" role="status"></p></details></main>
 <script>
 "use strict";
@@ -94,7 +103,7 @@ document.getElementById('staff-copy').addEventListener('click',async()=>{
 const dummyEndpoint="https://script.google.com/macros/s/AKfycby62TeW8Yj_axsKg-jxJWT4015X1TfAtazNSOXllcePcWXq4v8PY_OjSH3xLrX9YBIr/exec";
 const dummyForm=document.getElementById('dummy-form'),dummyLoad=document.getElementById('dummy-load');
 const dummyStatus=document.getElementById('dummy-status'),dummyResult=document.getElementById('dummy-result');
-let dummyBusy=false;
+let dummyBusy=false,redrawDummyCalendar=null;
 const dummyStates={PENDING:'待審核',APPROVED:'同意',RETURNED:'退回'};
 const dummyErrors={STALE:'資料已更新，請重新整理再送出。',INVALID_DAYS:'請至少選 1 天指定，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',PILOT_CLOSED:'演練已關閉。',TESTER_NOT_ALLOWED:'這個帳號沒有演練權限。'};
 async function dummyRequest(body){
@@ -113,19 +122,14 @@ async function dummyAct(action,body={}){
   if(!s||s.ok!==true||s.mode!=='SYNTHETIC_ONLY'||!['staff','manager'].includes(s.role)){dummyStatus.textContent=dummyErrors[s?.code]||'目前無法使用，請稍後再試。';return;}
   dummyRender(s);dummyStatus.textContent=action==='submit'?'已送出演練畫假，不影響正式班表。':action==='review'?'演練審核已儲存。':s.role==='staff'?'請選幾個日期，只需送出一次。':'已載入主管演練。';
  }catch(_){dummyStatus.textContent='目前無法連線，請再試一次。';}
- finally{dummyBusy=false;dummyForm.querySelectorAll('button,select').forEach(n=>n.disabled=false);}
+ finally{dummyBusy=false;dummyForm.querySelectorAll('button,select').forEach(n=>n.disabled=false);redrawDummyCalendar?.();}
 }
-function dummyRender(s){
+function dummyRender(s, previewOnly=false){
+ redrawDummyCalendar=null;
  dummyResult.replaceChildren();dummyLoad.textContent='重新整理結果';
- dummyResult.append(dummyNode('p',(s.role==='staff'?'測試員工':'測試主管')+' · 送出版本 '+s.revision));
+ dummyResult.append(dummyNode('p',previewOnly?'上面的月曆可試點，不會儲存。':(s.role==='staff'?'測試員工':'測試主管')+' · 送出版本 '+s.revision));
  if(s.role==='staff'){
-  const opts=new Map(),grid=dummyNode('div');grid.id='dummy-days';
-  for(let day=1;day<=31;day++){
-   const date='2027-01-'+String(day).padStart(2,'0'),label=dummyNode('label','1/'+day),selector=dummyNode('select');
-   for(const [value,name] of [['','不選'],['red','指定'],['blue','希望']]){let option=dummyNode('option',name);option.value=value;selector.append(option);}
-   selector.value=s.red.includes(date)?'red':s.blue.includes(date)?'blue':'';opts.set(date,selector);label.append(selector);grid.append(label);
-  }
-  const send=dummyNode('button','送出演練畫假');send.onclick=()=>dummyAct('submit',{revision:s.revision,red:[...opts].filter(x=>x[1].value==='red').map(x=>x[0]),blue:[...opts].filter(x=>x[1].value==='blue').map(x=>x[0])});dummyResult.append(grid,send);
+  dummyResult.append(dummyCalendar(s, previewOnly));
  }else if(!s.revision){dummyResult.append(dummyNode('p','尚未收到測試畫假。'));}
  for(const row of s.redStatus){
   const result=dummyNode('div');result.append(dummyNode('p',row.date+'：'+(dummyStates[row.result]||'未知')));
@@ -133,10 +137,57 @@ function dummyRender(s){
   dummyResult.append(result);
  }
 }
+function dummyCalendar(s, previewOnly){
+ const area=dummyNode('div'); area.className='cal-frame';
+ const calendarTitle=dummyNode('h3','2027 年 1 月');
+ const hint=dummyNode('p','先選指定或希望，再點日期；同色再點一次可取消。');hint.className='cal-note';
+ const caps=dummyNode('p','假日指定最多 2 天（週末及元旦均計入）。');caps.className='cal-note';
+ const modes=dummyNode('div');modes.className='cal-modes';modes.setAttribute('role','group');modes.setAttribute('aria-label','選擇休假類別');
+ const reds=dummyNode('button'),blues=dummyNode('button');reds.className='cal-red';blues.className='cal-blue';modes.append(reds,blues);
+ const grid=dummyNode('div');grid.id='dummy-days';grid.setAttribute('aria-label','2027 年 1 月測試月曆');
+ const err=dummyNode('p');err.className='cal-error';err.setAttribute('role','status');
+ const send=dummyNode('button','送出演練畫假');send.hidden=previewOnly;
+ const picks=new Map();s.red.forEach(date=>picks.set(date,'red'));s.blue.forEach(date=>picks.set(date,'blue'));
+ const dates=kind=>[...picks].filter(pair=>pair[1]===kind).map(pair=>pair[0]).sort();
+ const initial=JSON.stringify([dates('red'),dates('blue')]);
+ const days=[];let mode='red';
+ const weekday=date=>new Date(date+'T00:00:00Z').getUTCDay();
+ const holiday=date=>date==='2027-01-01'||weekday(date)===0||weekday(date)===6;
+ const recount=()=>{
+  const red=dates('red'),blue=dates('blue');
+  reds.textContent='指定｜剩 '+(3-red.length)+' 天'; blues.textContent='希望｜剩 '+(5-blue.length)+' 天';
+  reds.setAttribute('aria-pressed',String(mode==='red'));blues.setAttribute('aria-pressed',String(mode==='blue'));
+  send.disabled=dummyBusy||!red.length||JSON.stringify([red,blue])===initial;
+  for(const {btn,tag,date,day} of days){const type=picks.get(date);if(type)btn.dataset.pick=type;else delete btn.dataset.pick;
+   const text=type==='red'?'指定':type==='blue'?'希望':'';tag.textContent=text;btn.setAttribute('aria-pressed',String(!!type));
+   btn.setAttribute('aria-label','1 月 '+day+' 日'+(holiday(date)?'，假日':'')+(text?'，'+text:'，未選'));}
+ };
+ redrawDummyCalendar=recount;
+ reds.onclick=()=>{mode='red';err.textContent='';recount();};blues.onclick=()=>{mode='blue';err.textContent='';recount();};
+ ['日','一','二','三','四','五','六'].forEach((x,i)=>{let item=dummyNode('span',x);item.className='cal-week'+(i===0||i===6?' cal-weekend':'');grid.append(item);});
+ for(let i=0;i<weekday('2027-01-01');i++){let gap=dummyNode('span');gap.setAttribute('aria-hidden','true');grid.append(gap);}
+ for(let day=1;day<=31;day++){
+  const date='2027-01-'+String(day).padStart(2,'0'),btn=dummyNode('button'),tag=dummyNode('small');btn.className='cal-day';btn.dataset.holiday=String(holiday(date));btn.append(dummyNode('span',String(day)),tag);days.push({btn,tag,date,day});
+  btn.onclick=()=>{
+   if(dummyBusy)return;err.textContent='';
+   if(picks.get(date)===mode){picks.delete(date);recount();return;}
+   if(dates(mode).length>=(mode==='red'?3:5)){err.textContent=mode==='red'?'指定最多 3 天；請先取消一天。':'希望最多 5 天；請先取消一天。';return;}
+   if(mode==='red'&&holiday(date)&&dates('red').filter(holiday).length>=2){err.textContent='假日指定最多 2 天，請另選日期。';return;}
+   picks.set(date,mode);recount();
+  };grid.append(btn);
+ }
+ send.onclick=()=>{if(!previewOnly&&!send.disabled)dummyAct('submit',{revision:s.revision,red:dates('red'),blue:dates('blue')});};
+ area.append(calendarTitle,hint,modes,caps,grid,err,send);recount();return area;
+}
 dummyLoad.onclick=()=>dummyAct('load');
-if(new URL(window.location.href).searchParams.get('test-transport')==='1'){
+if(new URL(window.location.href).searchParams.get('test-transport')==='1'&&new URL(window.location.href).searchParams.get('calendar-preview')!=='1'){
  const out=document.getElementById('dummy-probe');out.hidden=false;out.textContent='檢查未登入存取…';
  dummyRequest({action:'load'}).then(x=>{out.textContent=x?.ok===false&&x.code==='INVALID_REQUEST'?'未登入存取已拒絕。':'未登入檢查未確認。';}).catch(()=>{out.textContent='未登入檢查無法連線。';});
 }
-btn.onclick=()=>{start();checkConnection();};start();checkConnection();
+btn.onclick=()=>{start();checkConnection();};
+if(new URL(window.location.href).searchParams.get('calendar-preview')==='1'){
+ document.querySelector('main').classList.add('cal-preview');document.querySelector('main h1').textContent='紅藍畫假月曆預覽';
+ dummyForm.querySelector('p').textContent='這是示意資料，可試點日期；不會連線、送出或存檔。';
+ dummyForm.hidden=false;dummyLoad.hidden=true;dummyRender({role:'staff',revision:0,red:['2027-01-04'],blue:['2027-01-13','2027-01-22'],redStatus:[]}, true);
+}else{start();checkConnection();}
 </script></body></html>
