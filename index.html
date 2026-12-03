@@ -11,7 +11,7 @@ const API_URL="https://script.google.com/macros/s/AKfycbwDH4s_EJRdVaEb-_rtWNEPXW
 const ui={start:document.getElementById('start'),status:document.getElementById('status'),panel:document.getElementById('panel')};
 const texts={PILOT_CLOSED:'試行尚未開放，請等主管通知。',NOT_ELIGIBLE:'這個帳號不在這次試行名單。',FORBIDDEN:'這個帳號沒有權限。',NOT_ACCEPTING:'目前不在可送出的時間。',INVALID_DAYS:'請至少選 1 天指定假，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',STALE:'這筆資料已更新，請重新載入後再操作。',ALREADY_REVIEWED:'這天已審核，請重新載入。',REASON_REQUIRED:'退回須填原因，最多 120 字。',BUSY:'系統忙碌，請稍後再試。'};
 const statusText={APPROVED:'同意',RETURNED:'退回',PENDING:'待審核'};
-let busy=false,ready=false;
+let busy=false,ready=false,screen='none',polling=false,lastPoll=0,uiEpoch=0,activeReviews=0,staffHasDraft=()=>false,staffSnapshot='',staffCalendarSnapshot='';
 function viewForBinding(status,permission){
  if(status==='PILOT_CLOSED'||status==='NOT_ELIGIBLE'||status==='PENDING'||status==='UNBOUND')return status;
  if(status==='BOUND')return permission==='管理者'?'MANAGER':'STAFF';
@@ -30,7 +30,7 @@ async function request(action,args={}){
  }finally{clearTimeout(timer);}
 }
 async function run(fn){
- if(busy)return;busy=true;ui.start.disabled=true;ui.panel.inert=true;
+ if(busy||activeReviews)return;++uiEpoch;busy=true;ui.start.disabled=true;ui.panel.inert=true;
  try{await fn();}catch(e){if(!ui.panel.childNodes.length){ui.start.hidden=false;ui.start.textContent='重試 LINE 連線';}tell(texts[e.message]||(e.message==='LINE_REQUIRED'?'請用你自己的手機 LINE 開啟。':'操作未完成。請重試，或請主管確認員編和開放時間。'));}finally{busy=false;ui.start.disabled=false;ui.panel.inert=false;}
 }
 function refreshButton(){return button('重新載入',()=>run(route));}
@@ -38,12 +38,12 @@ function noAccess(message){ui.panel.replaceChildren(el('p',message),refreshButto
 async function route(){
  ui.panel.replaceChildren();
  const info=await request('getBindingStatus');tell('');
- const view=viewForBinding(info.status,info.employee?.permission);
+ const view=viewForBinding(info.status,info.employee?.permission);screen=view;staffHasDraft=()=>false;
  if(view==='UNBOUND'){showBind();return;}
- if(view==='PENDING'){noAccess('已送出綁定，等主管核對。核准後點重新載入即可。');return;}
+ if(view==='PENDING'){noAccess('已送出綁定，等主管核對。核准後頁面會自動更新。');return;}
  if(view==='MANAGER'){await showManager();return;}
  if(view==='STAFF'){
-  const data=await request('pilotLoad');if(data.mode!=='JAN27_TRIAL'||data.role!=='staff'||!data.record)throw Error('FORBIDDEN');showStaff(data);return;
+  showStaff(await loadStaffSnapshot());return;
  }
  noAccess(texts[view]);
 }
@@ -56,10 +56,25 @@ function showBind(){
  });});ui.panel.replaceChildren(form);
 }
 function holiday(d){const n=new Date(d+'T00:00:00Z').getUTCDay();return d==='2027-01-01'||n===0||n===6;}
+function staffReviewContent(record){
+ const result=el('div');if(!record.revision)return result;
+ result.append(el('h2','我的指定假審核結果'));
+ for(const row of record.redStatus){const info=el('div',null,'card');info.append(el('strong',row.date+'：'+(statusText[row.result]||'待審核')));if(row.result==='RETURNED'&&row.reason)info.append(el('p',row.reason));result.append(info);}
+ return result;
+}
+function staffCalendarKey(data){return JSON.stringify([data.accepting,data.record.revision,data.record.red,data.record.blue]);}
+function mergeStaffSnapshot(data){
+ const full=staffSnapshotKey(data);if(full===staffSnapshot)return;
+ const y=window.scrollY,target=ui.panel.querySelector('[data-staff-results]');
+ if(target&&staffCalendarKey(data)===staffCalendarSnapshot){target.replaceChildren(staffReviewContent(data.record));staffSnapshot=full;}
+ else showStaff(data);
+ if(y&&window.scrollY!==y)window.scrollTo(0,y);
+}
 function showStaff(data){
+ staffSnapshot=staffSnapshotKey(data);staffCalendarSnapshot=staffCalendarKey(data);
  const record=data.record, picks=new Map(), frame=el('div'), grid=el('div','','grid'),modeBtns=el('div','','modes'), hint=el('p','','warning');hint.setAttribute('role','status');
  record.red.forEach(d=>picks.set(d,'red'));record.blue.forEach(d=>picks.set(d,'blue'));let mode='red';const days=[];
- const read=k=>[...picks].filter(x=>x[1]===k).map(x=>x[0]).sort();const baseline=JSON.stringify([read('red'),read('blue')]);
+ const read=k=>[...picks].filter(x=>x[1]===k).map(x=>x[0]).sort();const baseline=JSON.stringify([read('red'),read('blue')]);staffHasDraft=()=>JSON.stringify([read('red'),read('blue')])!==baseline;
  const red=button('',()=>{mode='red';hint.textContent='';render();},'must'),blue=button('',()=>{mode='blue';hint.textContent='';render();},'want');modeBtns.append(red,blue);
  const save=button('送出畫假意願',()=>run(async()=>{
   const r=await request('pilotSubmit',{revision:record.revision,red:read('red'),blue:read('blue')});if(r.mode!=='JAN27_TRIAL'||r.role!=='staff'||!r.record)throw Error('FORBIDDEN');showStaff(r);tell('已送出畫假意願，不會修改正式班表。');
@@ -78,7 +93,7 @@ function showStaff(data){
   },'day');btn.disabled=!data.accepting;btn.dataset.holiday=String(holiday(k));btn.append(el('span',String(day)),tag);grid.append(btn);days.push({k,day,tag,btn});
  }
  frame.append(el('h2','紅藍月曆'),el('p',data.accepting?'選類別再點日期；同色再點可取消。週末和元旦算假日。':'目前僅可查看紀錄和審核結果。','note'),modeBtns,grid,hint,save,refreshButton());
- if(record.revision){frame.append(el('h2','我的指定假審核結果'));for(const row of record.redStatus){const info=el('div',null,'card');info.append(el('strong',row.date+'：'+(statusText[row.result]||'待審核')));if(row.result==='RETURNED'&&row.reason)info.append(el('p',row.reason));frame.append(info);}}
+ const results=el('section');results.dataset.staffResults='1';results.append(staffReviewContent(record));frame.append(results);
  ui.panel.replaceChildren(frame);render();
 }
 function renderManagerReviewRow(record,row){
@@ -92,39 +107,81 @@ function renderManagerReviewRow(record,row){
  async function save(decision){
   if(saving||busy)return;
   const note=reason.value.trim();if(decision==='RETURNED'&&!note){say(texts.REASON_REQUIRED);reason.focus();return;}
-  saving=true;const nodes=[agree,reveal,send,reason,cancel];nodes.forEach(n=>n.disabled=true);say('儲存中…');
+  saving=true;++activeReviews;++uiEpoch;const nodes=[agree,reveal,send,reason,cancel];nodes.forEach(n=>n.disabled=true);say('儲存中…');
   try{
    const args={employeeId:record.employeeId,revision:record.revision,date:row.date,result:decision};if(decision==='RETURNED')args.reason=note;
    const reply=await request('pilotReview',args);
    const saved=reply?.record?.redStatus?.find(x=>x.date===row.date);
    if(reply?.mode!=='JAN27_TRIAL'||reply?.role!=='manager'||reply?.record?.revision!==record.revision||saved?.result!==decision)throw Error('SAVE_UNCONFIRMED');
-   line.textContent=row.date+'：'+statusText[saved.result];reasonOut.textContent=saved.reason||'';reasonOut.hidden=!saved.reason;controls.hidden=true;say('已儲存，可繼續審下一筆。');
+   line.textContent=row.date+'：'+statusText[saved.result];reasonOut.textContent=saved.reason||'';reasonOut.hidden=!saved.reason;controls.hidden=true;delete slot.dataset.reviewEditing;record.redStatus=record.redStatus.map(x=>x.date===row.date?saved:x);const card=slot.closest('[data-employee]');if(card)card.dataset.snapshot=JSON.stringify(record);say('已儲存，可繼續審下一筆。');
   }catch(e){say(e.message==='SAVE_UNCONFIRMED'?'目前無法確認是否已儲存，請重新載入查看。':texts[e.message]||'未確認儲存，請稍後再試。');}
-  finally{saving=false;nodes.forEach(n=>n.disabled=false);}
+  finally{saving=false;--activeReviews;nodes.forEach(n=>n.disabled=false);}
  }
  const agree=button('同意 '+row.date.slice(5),()=>save('APPROVED'));
  const label=el('label','退回原因');const reason=el('textarea');reason.maxLength=120;reason.rows=2;label.append(reason);
  const send=button('確認退回',()=>save('RETURNED'));
- const setReturn=open=>{agree.hidden=open;reveal.hidden=open;label.hidden=!open;send.hidden=!open;cancel.hidden=!open;if(open)reason.focus();};
+ const setReturn=open=>{++uiEpoch;if(open)slot.dataset.reviewEditing='1';else delete slot.dataset.reviewEditing;agree.hidden=open;reveal.hidden=open;label.hidden=!open;send.hidden=!open;cancel.hidden=!open;if(open)reason.focus();};
  const reveal=button('退回 '+row.date.slice(5),()=>setReturn(true)),cancel=button('取消退回',()=>setReturn(false));
  setReturn(false);controls.append(agree,reveal,label,send,cancel);slot.append(controls,notice);return slot;
 }
-async function showManager(){
- const root=el('div');root.append(el('h2','綁定待核對'),el('p','請先核對本人，再核准員編與 LINE 的綁定。','note'),refreshButton());
- const b=await request('listPendingBindings');if(!Array.isArray(b.bindings))throw Error('FORBIDDEN');
- if(!b.bindings.length)root.append(el('p','目前沒有待綁定的申請。','note'));
- for(const item of b.bindings){const card=el('div',null,'card'),actions=el('div',null,'row');card.append(el('strong',item.name+'（'+item.employeeId+'）'));
-  for(const [action,label] of [['approveBinding','核准綁定'],['rejectBinding','拒絕綁定']])actions.append(button(label,()=>{if(!confirm(label+'：'+item.name+'？'))return;run(async()=>{await request(action,{bindingKey:item.bindingKey});await showManager();tell('已處理綁定。');});}));card.append(actions);root.append(card);
- }
- root.append(el('h2','指定假審核'));ui.panel.replaceChildren(root);
- let data;try{data=await request('pilotReviewList');}catch(e){root.append(el('p',texts[e.message]||'畫假審核暫時無法載入。','note'));return;}
- if(data.mode!=='JAN27_TRIAL'||data.role!=='manager'||!Array.isArray(data.records))throw Error('FORBIDDEN');
- if(!data.records.length)root.append(el('p','目前還沒有畫假意願。','note'));
- for(const record of data.records){const card=el('div',null,'card');card.append(el('h2',record.name),el('p','希望假僅供排班參考：'+(record.blue.map(d=>d.slice(5)).join('、')||'無'),'note'));
-  for(const row of record.redStatus)card.append(renderManagerReviewRow(record,row));
-  root.append(card);
- }
+function managerCard(record){
+ const card=el('div',null,'card');card.dataset.employee=record.employeeId;
+ card.append(el('h2',record.name),el('p','希望假僅供排班參考：'+(record.blue.map(d=>d.slice(5)).join('、')||'無'),'note'));
+ for(const row of record.redStatus)card.append(renderManagerReviewRow(record,row));
+ card.dataset.snapshot=JSON.stringify(record);return card;
 }
+function managerBindingCards(host,items){
+ const sig=JSON.stringify(items);if(host.dataset.snapshot===sig)return;
+ const nodes=[];
+ if(!items.length)nodes.push(el('p','目前沒有待綁定的申請。','note'));
+ for(const item of items){const card=el('div',null,'card'),actions=el('div',null,'row');card.append(el('strong',item.name+'（'+item.employeeId+'）'));
+  for(const [action,label] of [['approveBinding','核准綁定'],['rejectBinding','拒絕綁定']])actions.append(button(label,()=>{if(!confirm(label+'：'+item.name+'？'))return;run(async()=>{await request(action,{bindingKey:item.bindingKey});await showManager();tell('已處理綁定。');});}));card.append(actions);nodes.push(card);
+ }
+ host.replaceChildren(...nodes);host.dataset.snapshot=sig;
+}
+function mergeManagerSnapshot(bindings,records){
+ let root=ui.panel.querySelector('[data-manager-view]');
+ const previousY=window.scrollY;
+ if(!root){root=el('div');root.dataset.managerView='1';const binding=el('div'),review=el('div');binding.dataset.bindingSync='1';review.dataset.reviewSync='1';root.append(el('h2','綁定待核對'),el('p','請先核對本人，再核准員編與 LINE 的綁定。','note'),refreshButton(),binding,el('h2','指定假審核'),review);ui.panel.replaceChildren(root);}
+ const binding=root.querySelector('[data-binding-sync]'),review=root.querySelector('[data-review-sync]');
+ const bg=JSON.stringify(bindings)!==binding.dataset.snapshot;managerBindingCards(binding,bindings);
+ const previous=new Map([...review.children].map(n=>[n.dataset.employee,n]));let modified=bg;
+ if(!records.length){if(review.dataset.empty!=='1'){review.replaceChildren(el('p','目前還沒有畫假意願。','note'));review.dataset.empty='1';modified=true;}}
+ else{
+  if(review.dataset.empty==='1'){review.replaceChildren();delete review.dataset.empty;modified=true;}
+  for(const r of records){const old=previous.get(r.employeeId),sig=JSON.stringify(r);previous.delete(r.employeeId);if(old?.dataset.snapshot===sig)continue;const fresh=managerCard(r);if(old)old.replaceWith(fresh);else review.append(fresh);modified=true;}
+  previous.delete(undefined);for(const old of previous.values()){old.remove();modified=true;}
+ }
+ if(modified&&previousY&&window.scrollY!==previousY)window.scrollTo(0,previousY);
+}
+async function managerSnapshot(){
+ const b=await request('listPendingBindings');if(!Array.isArray(b.bindings))throw Error('FORBIDDEN');
+ const d=await request('pilotReviewList');if(d.mode!=='JAN27_TRIAL'||d.role!=='manager'||!Array.isArray(d.records))throw Error('FORBIDDEN');
+ return {bindings:b.bindings,records:d.records};
+}
+async function showManager(){
+ const snap=await managerSnapshot();mergeManagerSnapshot(snap.bindings,snap.records);
+}
+function staffSnapshotKey(data){return JSON.stringify([data.accepting,data.record]);}
+async function loadStaffSnapshot(){const data=await request('pilotLoad');if(data.mode!=='JAN27_TRIAL'||data.role!=='staff'||!data.record)throw Error('FORBIDDEN');return data;}
+function refreshSafe(){return ready&&!busy&&!activeReviews&&document.visibilityState==='visible'&&!staffHasDraft()&&!ui.panel.querySelector('[data-review-editing]');}
+async function autoRefresh(){
+ if(polling||!refreshSafe()||!['PENDING','STAFF','MANAGER'].includes(screen)||Date.now()-lastPoll<1400)return;
+ const stamp=uiEpoch,current=screen;polling=true;lastPoll=Date.now();
+ const still=()=>stamp===uiEpoch&&screen===current&&refreshSafe();
+ try{
+  if(current==='MANAGER'){const s=await managerSnapshot();if(still())mergeManagerSnapshot(s.bindings,s.records);}
+  if(current==='STAFF'){const s=await loadStaffSnapshot();if(still())mergeStaffSnapshot(s);}
+  if(current==='PENDING'){
+   const info=await request('getBindingStatus');if(still()&&info.status!=='PENDING')await run(route);
+  }
+ }catch(e){if(still()&&['FORBIDDEN','PILOT_CLOSED','LINE_REQUIRED'].includes(e.message)){screen='none';staffHasDraft=()=>false;noAccess(texts[e.message]||'請重新開啟 LINE 畫假。');}}
+ finally{polling=false;}
+}
+setInterval(autoRefresh,30000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoRefresh();});
+window.addEventListener('focus',autoRefresh);
+window.addEventListener('pageshow',autoRefresh);
 ui.start.addEventListener('click',()=>run(async()=>{
  if(!window.liff)throw Error('LINE_REQUIRED');if(!ready)await window.liff.init({liffId:LIFF_ID});
  if(!window.liff.isInClient()||!window.liff.isLoggedIn())throw Error('LINE_REQUIRED');ready=true;await route();ui.start.hidden=true;
