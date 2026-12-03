@@ -81,6 +81,34 @@ function showStaff(data){
  if(record.revision){frame.append(el('h2','我的指定假審核結果'));for(const row of record.redStatus){const info=el('div',null,'card');info.append(el('strong',row.date+'：'+(statusText[row.result]||'待審核')));if(row.result==='RETURNED'&&row.reason)info.append(el('p',row.reason));frame.append(info);}}
  ui.panel.replaceChildren(frame);render();
 }
+function renderManagerReviewRow(record,row){
+ const slot=el('div',null,'review-row'),line=el('p',row.date+'：'+(statusText[row.result]||'待審核'));
+ const reasonOut=el('p',row.reason||'','note');reasonOut.hidden=!row.reason;
+ slot.append(line,reasonOut);
+ if(row.result!=='PENDING')return slot;
+ const controls=el('div',null,'row'),notice=el('p',null,'note');notice.setAttribute('role','status');notice.hidden=true;
+ let saving=false;
+ const say=text=>{notice.textContent=text;notice.hidden=!text;};
+ async function save(decision){
+  if(saving||busy)return;
+  const note=reason.value.trim();if(decision==='RETURNED'&&!note){say(texts.REASON_REQUIRED);reason.focus();return;}
+  saving=true;const nodes=[agree,reveal,send,reason,cancel];nodes.forEach(n=>n.disabled=true);say('儲存中…');
+  try{
+   const args={employeeId:record.employeeId,revision:record.revision,date:row.date,result:decision};if(decision==='RETURNED')args.reason=note;
+   const reply=await request('pilotReview',args);
+   const saved=reply?.record?.redStatus?.find(x=>x.date===row.date);
+   if(reply?.mode!=='JAN27_TRIAL'||reply?.role!=='manager'||reply?.record?.revision!==record.revision||saved?.result!==decision)throw Error('SAVE_UNCONFIRMED');
+   line.textContent=row.date+'：'+statusText[saved.result];reasonOut.textContent=saved.reason||'';reasonOut.hidden=!saved.reason;controls.hidden=true;say('已儲存，可繼續審下一筆。');
+  }catch(e){say(e.message==='SAVE_UNCONFIRMED'?'目前無法確認是否已儲存，請重新載入查看。':texts[e.message]||'未確認儲存，請稍後再試。');}
+  finally{saving=false;nodes.forEach(n=>n.disabled=false);}
+ }
+ const agree=button('同意 '+row.date.slice(5),()=>save('APPROVED'));
+ const label=el('label','退回原因');const reason=el('textarea');reason.maxLength=120;reason.rows=2;label.append(reason);
+ const send=button('確認退回',()=>save('RETURNED'));
+ const setReturn=open=>{agree.hidden=open;reveal.hidden=open;label.hidden=!open;send.hidden=!open;cancel.hidden=!open;if(open)reason.focus();};
+ const reveal=button('退回 '+row.date.slice(5),()=>setReturn(true)),cancel=button('取消退回',()=>setReturn(false));
+ setReturn(false);controls.append(agree,reveal,label,send,cancel);slot.append(controls,notice);return slot;
+}
 async function showManager(){
  const root=el('div');root.append(el('h2','綁定待核對'),el('p','請先核對本人，再核准員編與 LINE 的綁定。','note'),refreshButton());
  const b=await request('listPendingBindings');if(!Array.isArray(b.bindings))throw Error('FORBIDDEN');
@@ -93,12 +121,8 @@ async function showManager(){
  if(data.mode!=='JAN27_TRIAL'||data.role!=='manager'||!Array.isArray(data.records))throw Error('FORBIDDEN');
  if(!data.records.length)root.append(el('p','目前還沒有畫假意願。','note'));
  for(const record of data.records){const card=el('div',null,'card');card.append(el('h2',record.name),el('p','希望假僅供排班參考：'+(record.blue.map(d=>d.slice(5)).join('、')||'無'),'note'));
-  for(const row of record.redStatus){card.append(el('p',row.date+'：'+(statusText[row.result]||'待審核')));if(row.reason)card.append(el('p',row.reason,'note'));
-   if(row.result==='PENDING'){
-    const form=el('div',null,'row');form.append(button('同意 '+row.date.slice(5),()=>run(async()=>{await request('pilotReview',{employeeId:record.employeeId,revision:record.revision,date:row.date,result:'APPROVED'});await showManager();tell('審核已儲存。');})));
-    const reveal=button('退回 '+row.date.slice(5),()=>{reveal.hidden=true;label.hidden=false;send.hidden=false;reason.focus();});const label=el('label','退回原因');const reason=el('textarea');reason.maxLength=120;reason.rows=2;label.append(reason);const send=button('確認退回',()=>run(async()=>{if(!reason.value.trim()){tell(texts.REASON_REQUIRED);return;}await request('pilotReview',{employeeId:record.employeeId,revision:record.revision,date:row.date,result:'RETURNED',reason:reason.value.trim()});await showManager();tell('審核已儲存。');}));label.hidden=true;send.hidden=true;form.append(reveal,label,send);card.append(form);
-   }
-  }root.append(card);
+  for(const row of record.redStatus)card.append(renderManagerReviewRow(record,row));
+  root.append(card);
  }
 }
 ui.start.addEventListener('click',()=>run(async()=>{
