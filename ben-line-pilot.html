@@ -41,14 +41,22 @@ async function checkConnection(){
  const x=await proofRequest({});online=Boolean(x&&x.ok===false&&x.code==='INVALID_REQUEST');
  connection.textContent=online?'唯讀驗證服務已連線；未登入不會取得角色。':'暫時連不到唯讀驗證服務，或測試尚未開啟。';updateVerify();
 }
+function proofMessage(x) {
+ if(x&&x.ok===true&&x.mode==='READ_ONLY'&&x.writeEnabled===false){
+   if(x.role==='manager')return '伺服器驗證通過：測試主管（唯讀）。';
+   if(x.role==='staff')return '伺服器驗證通過：測試員工（唯讀）。';
+ }
+ if(x?.code==='TESTER_NOT_ALLOWED')return '這個 LINE 帳號不在本次試用名單。';
+ if(x?.code==='PROOF_CLOSED')return '本次唯讀驗證已停止。';
+ return x?'伺服器未通過驗證，請確認是以試用帳號從手機 LINE 開啟。':'暫時無法取得伺服器結果，請稍後再試。';
+}
 verifyBtn.onclick=async()=>{
  if(!online||!ready||verifyBtn.disabled)return;
  const sdk=window.liff, token=sdk&&sdk.isInClient()&&sdk.isLoggedIn()?sdk.getIDToken():null;
  if(!token){roleResult.textContent='LINE 登入已失效，請在手機 LINE 重開。';return;}
  verifyBtn.disabled=true;roleResult.textContent='正在向 LINE 驗證測試角色…';
  const x=await proofRequest({idToken:token});
- const pass=x&&x.ok===true&&x.role==='manager'&&x.mode==='READ_ONLY'&&x.writeEnabled===false;
- roleResult.textContent=pass?'伺服器驗證通過：測試主管（唯讀）。':x?.code==='TESTER_NOT_ALLOWED'?'這個 LINE 帳號不在本次試用名單。':x?'伺服器未通過驗證，請確認是以試用帳號從手機 LINE 開啟。':'暫時無法取得伺服器結果，請稍後再試。';
+ roleResult.textContent=proofMessage(x);
  verifyBtn.disabled=false;
 };
 
