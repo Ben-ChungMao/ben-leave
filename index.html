@@ -302,9 +302,42 @@ async function drawFormalTeamReview(host,month,phase,readOnly){
  if(!q.pending.length)host.append(el('p','目前無待核准。','note'));
  for(const r of q.pending){const box=el('div',null,'card'),label=el('label','已確認是本人'),c=el('input');c.type='checkbox';c.style.width='auto';label.prepend(c);box.append(el('p',r.name+'（'+r.employeeNo+'）'),label);
   for(const d of ['APPROVED','RETURNED']){const b=button(d==='APPROVED'?'核准綁定':'退回綁定',()=>teamRun(async()=>{await teamCall('bind.review',{requestKey:r.key,decision:d,confirmedPerson:c.checked});await drawFormalTeamReview(host,month,phase,readOnly);tell(d==='APPROVED'?'綁定已核准。':'綁定已退回。');}));b.disabled=readOnly;box.append(b);}host.append(box);}
- const missing=leave.rows.filter(r=>r.submission==='MISSING');host.append(el('h3','指定休審核'),el('p','未交 '+missing.length+' 位。','note'));
+ const missing=leave.rows.filter(r=>r.submission==='MISSING');
+ const refresh=button('更新審核清單',()=>teamRun(()=>drawFormalTeamReview(host,month,phase,readOnly)));
+ host.append(el('h3','指定休審核'),el('p','未交 '+missing.length+' 位。','note'),refresh);
+ let tail=Promise.resolve(),queued=0;
+ const queueReview=(line,buttons,state,r,date,decision)=>{
+  if(busy||readOnly||!host.isConnected||state.dataset.phase!=='pending')return;
+  state.dataset.phase='queued';state.textContent='排隊儲存中…';
+  buttons.forEach(b=>b.disabled=true);
+  ++queued;++activeReviews;++uiEpoch;refresh.disabled=true;
+  const work=async()=>{
+   state.dataset.phase='saving';state.textContent='儲存中…';
+   try{
+    await teamCall('leave.review',{month,target:r.key,revision:r.sourceRevision,date,decision});
+    state.dataset.phase='saved';state.textContent=decision==='APPROVED'?'已核准':'已退回';
+    buttons.forEach(b=>b.hidden=true);
+   }catch(e){
+    // A network failure may happen after the write; do not silently retry.
+    state.dataset.phase='unconfirmed';state.textContent='未確認，請更新清單';
+    line.dataset.saveUnconfirmed='1';
+   }finally{
+    --queued;--activeReviews;if(!queued)refresh.disabled=false;
+   }
+  };
+  tail=tail.then(work,work);
+ };
  for(const r of leave.rows){const box=el('div',null,'card');box.append(el('strong',r.name+'｜'+(r.submission==='MISSING'?'未交':'已交')));if(r.note)box.append(el('p',r.note,'note'));
-  for(const date of r.pending){const line=el('div',null,'row');line.append(el('span',date+'｜待審'));for(const d of ['APPROVED','RETURNED']){const b=button(d==='APPROVED'?'核准':'退回',()=>teamRun(async()=>{await teamCall('leave.review',{month,target:r.key,revision:r.sourceRevision,date,decision:d});await drawFormalTeamReview(host,month,phase,readOnly);tell('審核已儲存，可繼續審下一筆。');}));b.disabled=readOnly;line.append(b);}box.append(line);}
+  for(const date of r.pending){
+   const line=el('div',null,'row');line.style.minHeight='44px';line.style.alignItems='center';
+   const state=el('span','待審');state.dataset.phase='pending';state.setAttribute('role','status');
+   const label=el('span',date+'｜');label.append(state);line.append(label);
+   const buttons=['APPROVED','RETURNED'].map(d=>{
+    const label=d==='APPROVED'?'核准':'退回';
+    const b=button(label,()=>queueReview(line,buttons,state,r,date,d));
+    b.setAttribute('aria-label',label+' '+date);b.disabled=readOnly;line.append(b);return b;
+   });box.append(line);
+  }
   if(r.specified.length)box.append(el('p','已確認：'+r.specified.join('、'),'note'));host.append(box);
  }
  if(phase==='CLOSED'&&!readOnly){const output=el('div');host.append(button('封存試排資料',()=>teamRun(async()=>{const ack=!missing.length||window.confirm('將 '+missing.map(x=>x.name).join('、')+' 標記待補？');if(!ack)return;const x=await teamCall('leave.freeze',{month,confirmMissing:ack});const show=el('textarea');show.readOnly=true;show.setAttribute('aria-label','封存試排資料');show.rows=8;show.value=JSON.stringify(x.snapshot,null,2);output.replaceChildren(el('p','已封存，未更動班表。'),show);})),output);}
