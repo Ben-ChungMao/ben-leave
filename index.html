@@ -3,7 +3,7 @@
 <style>
 :root{font:16px/1.55 system-ui,sans-serif;color:#16372d;background:#edf6f1}body{margin:0;padding:12px}[hidden]{display:none!important}main{background:white;max-width:460px;margin:auto;border-radius:16px;padding:18px}h1{font-size:1.45rem;margin:8px 0}h2{font-size:1.15rem;margin:11px 0}p{margin:8px 0}button,input,textarea{font:inherit}button{cursor:pointer;min-height:44px;border:0;border-radius:9px;background:#176348;color:white;padding:7px 10px}button:disabled{opacity:.58;cursor:default}.wide{width:100%}.row{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}.card{padding:10px;border:1px solid #d9e5de;border-radius:10px;margin:9px 0}.tag{display:inline-block;background:#fff0d1;color:#704700;padding:2px 8px;border-radius:6px;font-size:.85rem}.note{color:#425d50;font-size:.88rem}label{display:block}input,textarea{box-sizing:border-box;width:100%;padding:9px;border:1px solid #6f897c;border-radius:8px;margin:5px 0}.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:7px 0}.week{text-align:center;font-size:.79rem;font-weight:650}.modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0}.modes button{border:2px solid transparent}.modes button[aria-pressed=true]{border-color:currentColor}.must{background:#fce5e6;color:#831e2a}.want{background:#e5efff;color:#16447d}.day{min-width:0;aspect-ratio:1/1.1;padding:0;line-height:1.1;background:#fff;border:1px solid #d3e2d8;color:#17382e;display:grid;place-content:center;gap:1px;font-size:.88rem}.day small{font-size:.62rem;min-height:11px}.day[data-holiday=true]{background:#fff9ed;color:#8a451c}.day[data-choice=red]{background:#fce5e6;color:#831e2a;border-color:#ad5361}.day[data-choice=blue]{background:#e5efff;color:#16447d;border-color:#6f94c3}.warning{color:#8a1f27;min-height:1.2em;font-size:.86rem}button:focus-visible{outline:3px solid #172e94;outline-offset:2px}@media(max-width:390px){body{padding:7px}main{padding:11px}.grid{gap:3px}}
 @media(min-width:800px){body{padding:24px}main{max-width:690px;padding:24px}.day{aspect-ratio:1.3/1}}
-</style></head><body><main><span class="tag">中茂店 · 幹部試行</span><h1>2027 年 1 月畫假</h1><p class="note">只收畫假意願，供排班參考，不會改正式班表。收件截止：12/3 晚上 11:59。</p><button class="wide" id="start" type="button">用 LINE 登入</button><p class="note"><button type="button" id="line-logout" hidden>登出 LINE 畫假</button></p><p id="status" class="note" role="status" aria-live="polite"></p><section id="panel"></section></main>
+</style></head><body><main><span class="tag" hidden></span><h1>2027 年 1 月畫假</h1><p class="note">收件截止：12/15 23:59</p><button class="wide" id="start" type="button">用 LINE 登入</button><p class="note"><button type="button" id="line-logout" hidden>登出 LINE 畫假</button></p><p id="status" class="note" role="status" aria-live="polite"></p><section id="panel"></section></main>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
 'use strict';
@@ -19,7 +19,7 @@ function managerProofUrl(){
 let managerProofMode=managerProofUrl();
 function paintManagerProofHeader(){
  document.title='中茂店｜主管綁定驗證';document.querySelector('h1').textContent='主管綁定驗證';
- document.querySelector('main > .tag').textContent='限時唯讀';document.querySelector('main > p.note').textContent='只確認既有主管綁定，不會送出畫假。';
+ document.querySelector('main > .tag').textContent='限時唯讀';document.querySelector('main > .tag').hidden=false;document.querySelector('main > p.note').textContent='只確認既有主管綁定，不會提交休假申請。';
  ui.start.textContent='驗證主管綁定';
 }
 if(managerProofMode)paintManagerProofHeader();
@@ -29,8 +29,8 @@ function formalPreviewUrl(){
 }
 let formalPreviewMode=formalPreviewUrl();
 function paintFormalPreviewHeader(){
- document.title='中茂店｜一月正式畫假預覽';document.querySelector('h1').textContent='一月正式畫假預覽';
- document.querySelector('main > .tag').textContent='主管唯讀';document.querySelector('main > p.note').textContent='預覽正式週期，不會送出或審核。';ui.start.textContent='用 LINE 開啟唯讀預覽';
+ document.title='中茂店休假許願池｜主管唯讀預覽';document.querySelector('h1').textContent='中茂店休假許願池';
+ document.querySelector('main > .tag').textContent='好好上班～開心休假';document.querySelector('main > .tag').hidden=false;document.querySelector('main > p.note').textContent='主管唯讀預覽：不會送出或審核。';ui.start.textContent='用 LINE 開啟唯讀預覽';
 }
 if(formalPreviewMode)paintFormalPreviewHeader();
 function drawMonthAdmin(){
@@ -40,8 +40,8 @@ function drawMonthAdmin(){
  const month=fields('排班月份','team-period-month','month'),opens=fields('開放畫假（台灣時間）','team-period-open','datetime-local'),closes=fields('收件截止（台灣時間）','team-period-close','datetime-local');month.value='2027-01';
  let model=null;
  const fmt=v=>(v||'').replace('T',' '), labels={DRAFT:'草稿，未開放',SCHEDULED:'已排定，尚未開始',OPEN:'收件中',CLOSED:'已截止',SEALED:'已封存'};
- const map={INVALID_WINDOW:'請核對開放與截止時間。',FRONTEND_NOT_READY:'全員頁尚未發佈，現在只能存草稿。',FINISH_PREVIOUS:'先完成上一期的封存。',STALE:'有更新的設定，請重新讀取。',CHOOSE_FUTURE_START:'排定收件的起始時間必須在未來。',ALREADY_SCHEDULED:'已排定的週期不能在這裡覆蓋。'};
- function paint(x){model=x;opens.value=x.draft?.opens||'';closes.value=x.draft?.closes||'';opens.readOnly=closes.readOnly=x.status!=='DRAFT';save.disabled=x.status!=='DRAFT';schedule.disabled=x.status!=='DRAFT'||!x.draft||!x.teamReady;status.textContent=labels[x.status]+(x.draft?.openOnLaunch?'。預計正式版上線時開放。':'')+(x.teamReady?'':' 全員頁尚未開放，可先存草稿。');}
+ const map={INVALID_WINDOW:'請核對開放與截止時間。',FRONTEND_NOT_READY:'休假許願池尚未上線，現在只能存草稿。',FINISH_PREVIOUS:'先完成上一期的封存。',STALE:'有更新的設定，請重新讀取。',CHOOSE_FUTURE_START:'排定收件的起始時間必須在未來。',ALREADY_SCHEDULED:'已排定的週期不能在這裡覆蓋。'};
+ function paint(x){model=x;opens.value=x.draft?.opens||'';closes.value=x.draft?.closes||'';opens.readOnly=closes.readOnly=x.status!=='DRAFT';save.disabled=x.status!=='DRAFT';schedule.disabled=x.status!=='DRAFT'||!x.draft||!x.teamReady;status.textContent=labels[x.status]+(x.draft?.openOnLaunch?'。預計正式版上線時開放。':'')+(x.teamReady?'':' 休假許願池尚未開放，可先存草稿。');}
  function act(work){return run(async()=>{try{await work();}catch(e){status.textContent=map[e.message]||texts[e.message]||'設定沒有改動，請核對月份及日期。';}});}
  const get=(action,args={})=>request('formalMonthAdmin',{operation:{action,month:month.value,...args}});
  const fetchMonth=()=>act(async()=>paint(await get('load')));
@@ -53,7 +53,7 @@ function drawMonthAdmin(){
 function drawFormalPreview(data){
  if(data.mode!=='FORMAL_READ_ONLY'||data.month!=='2027-01'||data.accepting!==false||!data.record)throw Error('FORMAL_PREVIEW_UNAVAILABLE');
  const box=el('section'),grid=el('div','','grid'),rec=data.record;
- box.append(el('h2','2027 年 1 月'),el('p',rec.revision?'只顯示自己的正式畫假。':'目前沒有自己的正式畫假紀錄。','note'));
+ box.append(el('h2','2027 年 1 月'),el('p',rec.revision?'只顯示你自己的休假申請。':'目前沒有你自己的休假申請。','note'));
  for(const d of ['日','一','二','三','四','五','六'])grid.append(el('span',d,'week'));for(let i=0;i<5;i++)grid.append(el('span'));
  for(let i=1;i<=31;i++){
   const k='2027-01-'+String(i).padStart(2,'0'),cell=el('div',null,'day'),type=rec.red.includes(k)?'red':rec.blue.includes(k)?'blue':'';
@@ -84,7 +84,7 @@ async function request(action,args={}){
 }
 async function run(fn){
  if(busy||activeReviews)return;++uiEpoch;busy=true;ui.start.disabled=true;ui.panel.inert=true;
- try{await fn();}catch(e){if(!ui.panel.childNodes.length){ui.start.hidden=false;ui.start.textContent='重試 LINE 連線';}tell(texts[e.message]||(e.message==='LINE_REQUIRED'?'請用同一個 LINE 帳號登入。若登入逾時，請重新開啟頁面。':'操作未完成。請重試，或請主管確認員編和開放時間。'));}finally{busy=false;ui.start.disabled=false;ui.panel.inert=false;}
+ try{await fn();}catch(e){if(!ui.panel.childNodes.length){ui.start.hidden=false;ui.start.textContent='重試 LINE 連線';}tell(texts[e.message]||teamMsg[e.message]||(e.message==='LINE_REQUIRED'?'請用同一個 LINE 帳號登入。若登入逾時，請重新開啟頁面。':'操作未完成。請重試，或請主管確認員編和開放時間。'));}finally{busy=false;ui.start.disabled=false;ui.panel.inert=false;}
 }
 function refreshButton(){return button('重新載入',()=>run(route));}
 function noAccess(message){ui.panel.replaceChildren(el('p',message),refreshButton());}
@@ -129,8 +129,8 @@ function showStaff(data){
  record.red.forEach(d=>picks.set(d,'red'));record.blue.forEach(d=>picks.set(d,'blue'));let mode='red';const days=[];
  const read=k=>[...picks].filter(x=>x[1]===k).map(x=>x[0]).sort();const baseline=JSON.stringify([read('red'),read('blue')]);staffHasDraft=()=>JSON.stringify([read('red'),read('blue')])!==baseline;
  const red=button('',()=>{mode='red';hint.textContent='';render();},'must'),blue=button('',()=>{mode='blue';hint.textContent='';render();},'want');modeBtns.append(red,blue);
- const save=button('送出畫假意願',()=>run(async()=>{
-  const r=await request('pilotSubmit',{revision:record.revision,red:read('red'),blue:read('blue')});if(r.mode!=='JAN27_TRIAL'||r.role!=='staff'||!r.record)throw Error('FORBIDDEN');showStaff(r);tell('已送出畫假意願，不會修改正式班表。');
+ const save=button('開始許願',()=>run(async()=>{
+  const r=await request('pilotSubmit',{revision:record.revision,red:read('red'),blue:read('blue')});if(r.mode!=='JAN27_TRIAL'||r.role!=='staff'||!r.record)throw Error('FORBIDDEN');showStaff(r);tell('許願已送出，不會修改正式班表。');
  }),'wide');
  const render=()=>{const r=read('red'),b=read('blue');red.textContent='指定｜剩 '+(3-r.length)+' 天';blue.textContent='希望｜剩 '+(5-b.length)+' 天';red.setAttribute('aria-pressed',String(mode==='red'));blue.setAttribute('aria-pressed',String(mode==='blue'));save.disabled=!data.accepting||!r.length||JSON.stringify([r,b])===baseline;
   for(const {k,day,tag,btn} of days){const v=picks.get(k),name=v==='red'?'指定':v==='blue'?'希望':'未選';if(v)btn.dataset.choice=v;else delete btn.dataset.choice;tag.textContent=v?name:'';btn.setAttribute('aria-label','1 月 '+day+' 日，'+name+(holiday(k)?'，假日':''));btn.setAttribute('aria-pressed',String(!!v));}
@@ -241,18 +241,87 @@ setInterval(autoRefresh,30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')autoRefresh();});
 window.addEventListener('focus',autoRefresh);
 window.addEventListener('pageshow',autoRefresh);
+function formalTeamFlag(){const q=new URLSearchParams(location.search);if(q.get('team-intake')==='1')return true;try{return new URL(q.get('liff.state')||'',APP_HOME).searchParams.get('team-intake')==='1';}catch(_){return false;}}
+let explicitTeam=formalTeamFlag();
+async function officialTeamEnabled(){
+ if(explicitTeam)return true;
+ const r=await fetch(API_URL,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(10000)});
+ const h=await r.json();if(h?.success!==true)throw Error('REQUEST_FAILED');return h.formalTeamIntakeConfigured===true;
+}
+const teamLabels={APPROVED:'指定休已核准',RETURNED:'指定休已退回',AUTO:'指定休自動確認',PENDING:'指定休待審',PREFERRED:'希望休'};
+const teamMsg={FORMAL_CLOSED:'休假許願池尚未開放收件。',BIND_REQUIRED:'請先完成 LINE 綁定。',BIND_CLOSED:'目前不受理綁定申請。',CANNOT_REQUEST:'申請未送出，請核對員工編號。',CANNOT_REVIEW:'請先確認本人或重新整理名單。',FORMAL_READ_ONLY:'目前唯讀，沒有送出資料。',BLOCKED_DAY:'這天是禁休日。',HOLIDAY_QUOTA:'已超過假日指定休額度。',QUOTA:'請調整日期，不可超過畫假額度。',STALE_NOTE:'已有較新備註，請重新整理。',MISSING:'仍有人未交，請確認列為待補。',PENDING_REVIEW:'仍有待審的指定休。',CLOSED:'收件已截止，沒有送出資料。',SEALED:'已封存，不再接受更動。',NO_PERIOD:'目前沒有這個收件週期。'};
+const teamCall=(action,args={})=>request('formalTeam',{operation:{action,...args}});
+function teamTaipei(when){return Number.isFinite(when)?new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(when)):'未設定';}
+async function routeFormalTeam(){
+ screen='TEAM';staffHasDraft=()=>false;ui.panel.replaceChildren();const s=await teamCall('status');
+ document.title='中茂店休假許願池';document.querySelector('h1').textContent='中茂店休假許願池';document.querySelector('main > .tag').textContent='好好上班～開心休假';document.querySelector('main > .tag').hidden=false;document.querySelector('main > p.note').textContent='排班月份 '+s.month+'｜'+(s.readOnly?'唯讀':'台灣時間 '+teamTaipei(s.closes)+' 截止');
+ if(s.state==='PENDING'){ui.panel.append(el('h2','等待主管核准'),el('p','核准後，用同一個連結就能畫假。'),button('查看核准狀態',()=>teamRun(routeFormalTeam)));return;}
+ if(s.state==='UNBOUND'){
+  if(!s.canBind){ui.panel.append(el('p','目前不受理新綁定。'));return;}
+  const label=el('label','員工編號'),field=el('input');field.id='formal-employee';label.htmlFor=field.id;field.maxLength=30;field.autocomplete='off';
+  const submit=button('送出綁定申請',()=>teamRun(async()=>{await teamCall('bind.request',{employeeNo:field.value.trim()});await routeFormalTeam();}),'wide');
+  ui.panel.append(el('h2','第一次使用：綁定員工身分'),label,field,submit);return;
+ }
+ if(s.state!=='BOUND')throw Error('BIND_REQUIRED');
+ const result=await teamCall('leave.load',{month:s.month});await drawTeamCalendar(result,s.role==='MANAGER');
+}
+function teamRun(fn){return run(async()=>{try{await fn();}catch(e){tell(teamMsg[e.message]||texts[e.message]||'操作未完成，請重新整理。');}});}
+async function drawTeamCalendar(data,manager){
+ const state=data.entry,month=data.month,[y,m]=month.split('-').map(Number),daysIn=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay();
+ const frame=el('section'),grid=el('div',null,'grid'),mode=el('div',null,'row'),peer=el('div',null,'card'),choices=el('p',null,'note');
+ let red=state.red.slice(),blue=state.blue.slice(),edit='LOOK',focus='',seq=0;const allowed=data.phase==='OPEN'&&!data.readOnly;
+ const noteTitle=el('label','排班特殊需求（選填）'),note=el('textarea');noteTitle.htmlFor='formal-note';note.id='formal-note';note.rows=3;note.maxLength=200;note.value=state.note||'';note.placeholder='例如：希望固定週二、週五休';note.readOnly=!allowed;
+ const status={OPEN:'收件中',CLOSED:'已截止',SCHEDULED:'尚未開始'};
+ const dayKey=i=>month+'-'+String(i).padStart(2,'0'),sort=x=>x.slice().sort(),written=[sort(state.red),sort(state.blue),state.note||''];
+ const dirty=()=>JSON.stringify([sort(red),sort(blue),note.value.trim()])!==JSON.stringify(written);staffHasDraft=dirty;
+ const pref=d=>{const x=new Date(d+'T00:00:00Z').getUTCDay();return x===0||x===6||data.holidays.includes(d);};
+ const modeButtons=['LOOK','RED','BLUE'].map((v,i)=>{const a=button(['查看','指定休','希望休'][i],()=>{edit=v;modeButtons.forEach((z,j)=>z.setAttribute('aria-pressed',String(j===i)));});a.setAttribute('aria-pressed',String(i===0));a.disabled=i>0&&!allowed;mode.append(a);return a;});
+ const send=button('開始許願',()=>teamRun(async()=>{const noteOnly=!red.length&&!blue.length;const x=await teamCall('leave.submit',{month,selection:{revision:state.revision,noteRevision:state.noteRevision||0,note:note.value,red,blue,noteOnly}});await drawTeamCalendar({...data,entry:x.entry,redStatus:x.redStatus},manager);tell(noteOnly?'排班備註已儲存。':x.warnings?.length?'畫假已送出，選擇中含建議避開日。':'畫假已送出。');}),'wide');
+ const update=()=>{choices.textContent='指定休剩 '+(data.red-red.length)+' 天｜希望休剩 '+(data.blue-blue.length)+' 天；假日指定上限 '+data.holidayRed+' 天。';send.disabled=!allowed||!dirty()||(!red.length&&!blue.length&&note.value.trim()===(state.note||''));send.textContent=!red.length&&!blue.length?'儲存特殊需求':'開始許願';};
+ async function clickDay(i){const d=dayKey(i);focus=d;const rule=data.dayRules.find(x=>x.date===d);
+  if(allowed&&edit!=='LOOK'){
+   if(rule?.mode==='BLOCK')tell('這天是禁休日，只能查看。');
+   else{const arr=edit==='RED'?red:blue,cap=edit==='RED'?data.red:data.blue;
+    if(arr.includes(d)){red=red.filter(x=>x!==d);blue=blue.filter(x=>x!==d);}
+    else if(arr.length>=cap||edit==='RED'&&pref(d)&&red.filter(pref).length>=data.holidayRed)tell('這個類別或假日的額度已用完。');
+    else{red=red.filter(x=>x!==d);blue=blue.filter(x=>x!==d);(edit==='RED'?red:blue).push(d);tell(rule?.mode==='WARN'?'這天建議避開。':'');}}
+  }
+  gridPaint();peer.replaceChildren(el('h3',d+'｜當天畫休'),el('p','讀取中…','note'));let token=++seq;
+  try{let x=await teamCall('leave.day',{month,date:d});if(token!==seq||!peer.isConnected)return;peer.replaceChildren(el('h3',d+'｜當天畫休'));if(!x.people.length)peer.append(el('p','目前沒有其他同仁畫休。','note'));for(const p of x.people)peer.append(el('p',p.name+'｜'+teamLabels[p.status]));}
+  catch(e){if(token===seq&&peer.isConnected)peer.replaceChildren(el('h3',d+'｜當天畫休'),el('p',e.message==='NOT_OPEN'?'收件尚未開始。':'無法讀取，請稍後再試。','note'));}
+ }
+ function gridPaint(){grid.replaceChildren();for(const d of '日一二三四五六')grid.append(el('span',d,'week'));for(let i=0;i<offset;i++)grid.append(el('span'));
+  for(let i=1;i<=daysIn;i++){let d=dayKey(i),v=red.includes(d)?'red':blue.includes(d)?'blue':'',rule=data.dayRules.find(x=>x.date===d),mark=v==='red'?'指定':v==='blue'?'希望':rule?.mode==='BLOCK'?'禁休':rule?.mode==='WARN'?'避開':'';const q=button(String(i),()=>clickDay(i),'day');if(v)q.dataset.choice=v;q.dataset.holiday=String(pref(d));if(focus===d)q.setAttribute('aria-current','date');q.append(el('small',mark));q.setAttribute('aria-label',i+' 日'+(mark?' '+mark:''));grid.append(q);}update();}
+ note.oninput=update;peer.append(el('h3','點日期看當天畫休'));frame.append(el('h2',month+' 畫假'),el('p',status[data.phase]||'目前不收件','note'),mode,grid,choices,peer,noteTitle,note,send);
+ if(data.redStatus?.length){const result=el('div',null,'card');result.append(el('h3','我的指定休'));for(const r of data.redStatus)result.append(el('p',r.date+'｜'+teamLabels[r.status]));frame.append(result);}
+ ui.panel.replaceChildren(frame);gridPaint();
+ if(manager){const admin=el('section',null,'card');ui.panel.append(admin);await drawFormalTeamReview(admin,month,data.phase,data.readOnly);}
+}
+async function drawFormalTeamReview(host,month,phase,readOnly){
+ const q=await teamCall('bind.queue'),leave=await teamCall('leave.queue',{month});host.replaceChildren(el('h2','主管端'),button('月份設定',drawMonthAdmin),el('h3','首次綁定申請'));
+ if(!q.pending.length)host.append(el('p','目前無待核准。','note'));
+ for(const r of q.pending){const box=el('div',null,'card'),label=el('label','已確認是本人'),c=el('input');c.type='checkbox';c.style.width='auto';label.prepend(c);box.append(el('p',r.name+'（'+r.employeeNo+'）'),label);
+  for(const d of ['APPROVED','RETURNED']){const b=button(d==='APPROVED'?'核准綁定':'退回綁定',()=>teamRun(async()=>{await teamCall('bind.review',{requestKey:r.key,decision:d,confirmedPerson:c.checked});await drawFormalTeamReview(host,month,phase,readOnly);tell(d==='APPROVED'?'綁定已核准。':'綁定已退回。');}));b.disabled=readOnly;box.append(b);}host.append(box);}
+ const missing=leave.rows.filter(r=>r.submission==='MISSING');host.append(el('h3','指定休審核'),el('p','未交 '+missing.length+' 位。','note'));
+ for(const r of leave.rows){const box=el('div',null,'card');box.append(el('strong',r.name+'｜'+(r.submission==='MISSING'?'未交':'已交')));if(r.note)box.append(el('p',r.note,'note'));
+  for(const date of r.pending){const line=el('div',null,'row');line.append(el('span',date+'｜待審'));for(const d of ['APPROVED','RETURNED']){const b=button(d==='APPROVED'?'核准':'退回',()=>teamRun(async()=>{await teamCall('leave.review',{month,target:r.key,revision:r.sourceRevision,date,decision:d});await drawFormalTeamReview(host,month,phase,readOnly);tell('審核已儲存，可繼續審下一筆。');}));b.disabled=readOnly;line.append(b);}box.append(line);}
+  if(r.specified.length)box.append(el('p','已確認：'+r.specified.join('、'),'note'));host.append(box);
+ }
+ if(phase==='CLOSED'&&!readOnly){const output=el('div');host.append(button('封存試排資料',()=>teamRun(async()=>{const ack=!missing.length||window.confirm('將 '+missing.map(x=>x.name).join('、')+' 標記待補？');if(!ack)return;const x=await teamCall('leave.freeze',{month,confirmMissing:ack});const show=el('textarea');show.readOnly=true;show.setAttribute('aria-label','封存試排資料');show.rows=8;show.value=JSON.stringify(x.snapshot,null,2);output.replaceChildren(el('p','已封存，未更動班表。'),show);})),output);}
+}
+
 let lineInitialized=false;
 async function openLineApp(startLogin){
  const sdk=window.liff;if(!sdk)throw Error('LINE_REQUIRED');
- if(!lineInitialized){await sdk.init({liffId:LIFF_ID});lineInitialized=true;managerProofMode=managerProofMode||managerProofUrl();formalPreviewMode=formalPreviewMode||formalPreviewUrl();if(managerProofMode)paintManagerProofHeader();else if(formalPreviewMode)paintFormalPreviewHeader();}
+ if(!lineInitialized){await sdk.init({liffId:LIFF_ID});lineInitialized=true;managerProofMode=managerProofMode||managerProofUrl();formalPreviewMode=formalPreviewMode||formalPreviewUrl();explicitTeam=explicitTeam||formalTeamFlag();if(managerProofMode)paintManagerProofHeader();else if(formalPreviewMode)paintFormalPreviewHeader();}
  if(!sdk.isLoggedIn()){
   ready=false;
-  if(startLogin&&!sdk.isInClient()){tell('正在開啟 LINE 官方登入…');sdk.login({redirectUri:managerProofMode?APP_HOME+'?manager-proof=1':formalPreviewMode?APP_HOME+'?formal-preview=1':APP_HOME});return;}
+  if(startLogin&&!sdk.isInClient()){tell('正在開啟 LINE 官方登入…');sdk.login({redirectUri:managerProofMode?APP_HOME+'?manager-proof=1':formalPreviewMode?APP_HOME+'?formal-preview=1':explicitTeam?APP_HOME+'?team-intake=1':APP_HOME});return;}
   if(startLogin)throw Error('LINE_REQUIRED');
   tell('請用已綁定的 LINE 帳號登入。');return;
  }
  if(!sdk.getIDToken())throw Error('LINE_REQUIRED');
- ready=true;if(managerProofMode){const result=await request('managerBindingProof');if(result.managerBindingVerified!==true)throw Error('MANAGER_PROOF_UNAVAILABLE');tell('驗證完成：原主管綁定有效。');ui.start.hidden=true;return;}if(formalPreviewMode){drawFormalPreview(await request('formalIntakePreview'));tell('唯讀預覽已載入。');ui.start.hidden=true;return;}await route();ui.start.hidden=true;
+ ready=true;if(managerProofMode){const result=await request('managerBindingProof');if(result.managerBindingVerified!==true)throw Error('MANAGER_PROOF_UNAVAILABLE');tell('驗證完成：原主管綁定有效。');ui.start.hidden=true;return;}if(formalPreviewMode){drawFormalPreview(await request('formalIntakePreview'));tell('唯讀預覽已載入。');ui.start.hidden=true;return;}if(await officialTeamEnabled()){await routeFormalTeam();ui.start.hidden=true;return;}await route();ui.start.hidden=true;
  document.getElementById('line-logout').hidden=sdk.isInClient();
 }
 ui.start.addEventListener('click',()=>run(()=>openLineApp(true)));
