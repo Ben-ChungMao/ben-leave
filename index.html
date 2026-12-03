@@ -11,7 +11,19 @@ const LIFF_ID="2012934551-BXDcwjnq";
 const APP_HOME="https://ben-chungmao.github.io/ben-leave/";
 const API_URL="https://script.google.com/macros/s/AKfycbwDH4s_EJRdVaEb-_rtWNEPXW5RLRC2gR4_IYbBYuArugOcQ_pMZ_vgMEQQhb7wXIjU9w/exec";
 const ui={start:document.getElementById('start'),status:document.getElementById('status'),panel:document.getElementById('panel')};
-const texts={PILOT_CLOSED:'試行尚未開放，請等主管通知。',NOT_ELIGIBLE:'這個帳號不在這次試行名單。',FORBIDDEN:'這個帳號沒有權限。',NOT_ACCEPTING:'目前不在可送出的時間。',INVALID_DAYS:'請至少選 1 天指定假，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',STALE:'這筆資料已更新，請重新載入後再操作。',ALREADY_REVIEWED:'這天已審核，請重新載入。',REASON_REQUIRED:'退回須填原因，最多 120 字。',BUSY:'系統忙碌，請稍後再試。'};
+function managerProofUrl(){
+ const p=new URLSearchParams(location.search), state=p.get('liff.state')||'';
+ if(p.get('manager-proof')==='1')return true;
+ try{return new URL(state,APP_HOME).searchParams.get('manager-proof')==='1';}catch(_){return false;}
+}
+let managerProofMode=managerProofUrl();
+function paintManagerProofHeader(){
+ document.title='中茂店｜主管綁定驗證';document.querySelector('h1').textContent='主管綁定驗證';
+ document.querySelector('main > .tag').textContent='限時唯讀';document.querySelector('main > p.note').textContent='只確認既有主管綁定，不會送出畫假。';
+ ui.start.textContent='驗證主管綁定';
+}
+if(managerProofMode)paintManagerProofHeader();
+const texts={MANAGER_PROOF_UNAVAILABLE:'驗證未開放、已截止，或不是這次指定的主管帳號。',PILOT_CLOSED:'試行尚未開放，請等主管通知。',NOT_ELIGIBLE:'這個帳號不在這次試行名單。',FORBIDDEN:'這個帳號沒有權限。',NOT_ACCEPTING:'目前不在可送出的時間。',INVALID_DAYS:'請至少選 1 天指定假，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',STALE:'這筆資料已更新，請重新載入後再操作。',ALREADY_REVIEWED:'這天已審核，請重新載入。',REASON_REQUIRED:'退回須填原因，最多 120 字。',BUSY:'系統忙碌，請稍後再試。'};
 const statusText={APPROVED:'同意',RETURNED:'退回',PENDING:'待審核'};
 let busy=false,ready=false,screen='none',polling=false,lastPoll=0,uiEpoch=0,activeReviews=0,staffHasDraft=()=>false,staffSnapshot='',staffCalendarSnapshot='';
 function viewForBinding(status,permission){
@@ -193,15 +205,15 @@ window.addEventListener('pageshow',autoRefresh);
 let lineInitialized=false;
 async function openLineApp(startLogin){
  const sdk=window.liff;if(!sdk)throw Error('LINE_REQUIRED');
- if(!lineInitialized){await sdk.init({liffId:LIFF_ID});lineInitialized=true;}
+ if(!lineInitialized){await sdk.init({liffId:LIFF_ID});lineInitialized=true;managerProofMode=managerProofMode||managerProofUrl();if(managerProofMode)paintManagerProofHeader();}
  if(!sdk.isLoggedIn()){
   ready=false;
-  if(startLogin&&!sdk.isInClient()){tell('正在開啟 LINE 官方登入…');sdk.login({redirectUri:APP_HOME});return;}
+  if(startLogin&&!sdk.isInClient()){tell('正在開啟 LINE 官方登入…');sdk.login({redirectUri:managerProofMode?APP_HOME+'?manager-proof=1':APP_HOME});return;}
   if(startLogin)throw Error('LINE_REQUIRED');
   tell('請用已綁定的 LINE 帳號登入。');return;
  }
  if(!sdk.getIDToken())throw Error('LINE_REQUIRED');
- ready=true;await route();ui.start.hidden=true;
+ ready=true;if(managerProofMode){const result=await request('managerBindingProof');if(result.managerBindingVerified!==true)throw Error('MANAGER_PROOF_UNAVAILABLE');tell('驗證完成：原主管綁定有效。');ui.start.hidden=true;return;}await route();ui.start.hidden=true;
  document.getElementById('line-logout').hidden=sdk.isInClient();
 }
 ui.start.addEventListener('click',()=>run(()=>openLineApp(true)));
