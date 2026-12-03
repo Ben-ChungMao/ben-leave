@@ -6,7 +6,7 @@
 "use strict";
 const TEST_LIFF_ID = '2012947676-EdpE2Z32';
 async function inspectPilotLogin(sdk,liffId){
- if(!/^d{8,15}-[0-9A-Za-z]+$/.test(liffId)||liffId.startsWith('2012934551-'))return 'NOT_CONFIGURED';
+ if(!/^[0-9]{8,15}-[0-9A-Za-z]+$/.test(liffId)||liffId.startsWith('2012934551-'))return 'NOT_CONFIGURED';
  if(!sdk||typeof sdk.init!=='function')return 'SDK_UNAVAILABLE';
  let timer;
  try{
@@ -25,7 +25,7 @@ function loadSdk(){
  return sdkLoad;
 }
 async function start(){btn.disabled=true;status.textContent='正在確認 LINE 登入…';
- const valid=/^d{8,15}-[0-9A-Za-z]+$/.test(TEST_LIFF_ID)&&!TEST_LIFF_ID.startsWith('2012934551-');
+ const valid=/^[0-9]{8,15}-[0-9A-Za-z]+$/.test(TEST_LIFF_ID)&&!TEST_LIFF_ID.startsWith('2012934551-');
  const state=await inspectPilotLogin(valid?await loadSdk():null,TEST_LIFF_ID);status.textContent=message[state];btn.hidden=state==='NOT_CONFIGURED'||state==='SIGNED_IN';btn.disabled=false;
 }
 btn.onclick=start;start();
