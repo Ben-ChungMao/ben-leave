@@ -33,6 +33,23 @@ function paintFormalPreviewHeader(){
  document.querySelector('main > .tag').textContent='主管唯讀';document.querySelector('main > p.note').textContent='預覽正式週期，不會送出或審核。';ui.start.textContent='用 LINE 開啟唯讀預覽';
 }
 if(formalPreviewMode)paintFormalPreviewHeader();
+function drawMonthAdmin(){
+ const pane=el('section',null,'card'), status=el('p','讀取中…','note');status.setAttribute('role','status');
+ const fields=(name,id,type)=>{const l=el('label',name),i=el('input');l.htmlFor=id;i.id=id;i.type=type;pane.append(l,i);return i;};
+ pane.append(el('h2','主管端｜月份設定'),el('p','用台灣時間。先存草稿，核對後再排定；這裡不會傳訊息給夥伴。','note'));
+ const month=fields('排班月份','team-period-month','month'),opens=fields('開放畫假（台灣時間）','team-period-open','datetime-local'),closes=fields('收件截止（台灣時間）','team-period-close','datetime-local');month.value='2027-01';
+ let model=null;
+ const fmt=v=>(v||'').replace('T',' '), labels={DRAFT:'草稿，未開放',SCHEDULED:'已排定，尚未開始',OPEN:'收件中',CLOSED:'已截止',SEALED:'已封存'};
+ const map={INVALID_WINDOW:'請核對開放與截止時間。',FRONTEND_NOT_READY:'全員頁尚未發佈，現在只能存草稿。',FINISH_PREVIOUS:'先完成上一期的封存。',STALE:'有更新的設定，請重新讀取。',CHOOSE_FUTURE_START:'排定收件的起始時間必須在未來。',ALREADY_SCHEDULED:'已排定的週期不能在這裡覆蓋。'};
+ function paint(x){model=x;opens.value=x.draft?.opens||'';closes.value=x.draft?.closes||'';opens.readOnly=closes.readOnly=x.status!=='DRAFT';save.disabled=x.status!=='DRAFT';schedule.disabled=x.status!=='DRAFT'||!x.draft||!x.teamReady;status.textContent=labels[x.status]+(x.draft?.openOnLaunch?'。預計正式版上線時開放。':'')+(x.teamReady?'':' 全員頁尚未開放，可先存草稿。');}
+ function act(work){return run(async()=>{try{await work();}catch(e){status.textContent=map[e.message]||texts[e.message]||'設定沒有改動，請核對月份及日期。';}});}
+ const get=(action,args={})=>request('formalMonthAdmin',{operation:{action,month:month.value,...args}});
+ const fetchMonth=()=>act(async()=>paint(await get('load')));
+ const save=button('儲存月份草稿',()=>act(async()=>{if(model?.month!==month.value)return;paint(await get('save',{revision:model.draft?.revision||0,opens:opens.value,closes:closes.value}));status.textContent='草稿已儲存，沒有開放收件。';}));
+ const schedule=button('確認排定收件',()=>act(async()=>{if(!model?.draft||model.month!==month.value)return;if(opens.value!==model.draft.opens||closes.value!==model.draft.closes){status.textContent='請先儲存目前日期，再排定。';return;}if(!window.confirm('排定 '+month.value+' 於 '+fmt(opens.value)+' 開放、'+fmt(closes.value)+' 截止？這不會寄出通知。'))return;paint(await get('schedule',{revision:model.draft.revision,confirm:true}));}));
+ save.disabled=true;schedule.disabled=true;month.onchange=()=>{model=null;save.disabled=schedule.disabled=true;fetchMonth();};pane.append(el('div',null,'row'),status);pane.querySelector('.row').append(save,schedule);ui.panel.replaceChildren(pane);fetchMonth();
+}
+
 function drawFormalPreview(data){
  if(data.mode!=='FORMAL_READ_ONLY'||data.month!=='2027-01'||data.accepting!==false||!data.record)throw Error('FORMAL_PREVIEW_UNAVAILABLE');
  const box=el('section'),grid=el('div','','grid'),rec=data.record;
@@ -43,9 +60,9 @@ function drawFormalPreview(data){
   cell.dataset.holiday=String(holiday(k));if(type)cell.dataset.choice=type;
   cell.append(el('span',String(i)),el('small',type==='red'?'指定':type==='blue'?'希望':''));grid.append(cell);
  }
- box.append(grid);if(rec.note)box.append(el('h3','排班特殊需求'),el('p',rec.note,'note'));ui.panel.replaceChildren(box);
+ box.append(grid);if(rec.note)box.append(el('h3','排班特殊需求'),el('p',rec.note,'note'));box.append(button('月份設定',drawMonthAdmin));ui.panel.replaceChildren(box);
 }
-const texts={FORMAL_PREVIEW_UNAVAILABLE:'唯讀預覽尚未開放，或不是這次指定的主管帳號。',MANAGER_PROOF_UNAVAILABLE:'驗證未開放、已截止，或不是這次指定的主管帳號。',PILOT_CLOSED:'試行尚未開放，請等主管通知。',NOT_ELIGIBLE:'這個帳號不在這次試行名單。',FORBIDDEN:'這個帳號沒有權限。',NOT_ACCEPTING:'目前不在可送出的時間。',INVALID_DAYS:'請至少選 1 天指定假，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',STALE:'這筆資料已更新，請重新載入後再操作。',ALREADY_REVIEWED:'這天已審核，請重新載入。',REASON_REQUIRED:'退回須填原因，最多 120 字。',BUSY:'系統忙碌，請稍後再試。'};
+const texts={FORMAL_ADMIN_CLOSED:'月份設定還沒開放。',MANAGER_ONLY:'只有既有主管可以調整月份。',FORMAL_PREVIEW_UNAVAILABLE:'唯讀預覽尚未開放，或不是這次指定的主管帳號。',MANAGER_PROOF_UNAVAILABLE:'驗證未開放、已截止，或不是這次指定的主管帳號。',PILOT_CLOSED:'試行尚未開放，請等主管通知。',NOT_ELIGIBLE:'這個帳號不在這次試行名單。',FORBIDDEN:'這個帳號沒有權限。',NOT_ACCEPTING:'目前不在可送出的時間。',INVALID_DAYS:'請至少選 1 天指定假，指定最多 3 天、希望最多 5 天。',HOLIDAY_LIMIT:'假日指定最多 2 天。',STALE:'這筆資料已更新，請重新載入後再操作。',ALREADY_REVIEWED:'這天已審核，請重新載入。',REASON_REQUIRED:'退回須填原因，最多 120 字。',BUSY:'系統忙碌，請稍後再試。'};
 const statusText={APPROVED:'同意',RETURNED:'退回',PENDING:'待審核'};
 let busy=false,ready=false,screen='none',polling=false,lastPoll=0,uiEpoch=0,activeReviews=0,staffHasDraft=()=>false,staffSnapshot='',staffCalendarSnapshot='';
 function viewForBinding(status,permission){
