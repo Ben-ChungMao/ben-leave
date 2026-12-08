@@ -73,6 +73,17 @@ function viewForBinding(status,permission){
 function el(tag,text,cls){const x=document.createElement(tag);if(text)x.textContent=text;if(cls)x.className=cls;if(tag==='button')x.type='button';return x;}
 function button(label,fn,cls){const b=el('button',label,cls);b.addEventListener('click',fn);return b;}
 function tell(x){ui.status.textContent=x;}
+const entryMessages=Object.freeze({
+ LINE_INIT:'LINE 驗證未完成（L01）。請關閉畫假頁後從原 LINE 入口重新開啟一次。',
+ LINE_REQUIRED:'LINE 尚未完成登入或登入已過期（L02）。不需重新綁定員編。',
+ CONFIG_TIMEOUT:'讀取畫假設定逾時（C01）。這次沒有送出畫假。',
+ CONFIG_FETCH:'目前無法讀取畫假設定（C02）。這次沒有送出畫假。',
+ LOAD_TIMEOUT:'讀取畫假資料逾時（D01）。這次沒有送出畫假。',
+ LOAD_DENIED:'畫假系統無法確認登入權限（D03）。請主管查核，勿重複綁定。',
+ LOAD_FAILED:'登入後無法讀取畫假資料（D02）。這次沒有送出畫假。'
+});
+const entryError=code=>Object.assign(new Error(code),{entryHint:entryMessages[code]});
+const entryTimedOut=e=>e?.name==='TimeoutError'||e?.name==='AbortError';
 async function request(action,args={}){
  if(!ready||!window.liff?.isLoggedIn())throw Error('LINE_REQUIRED');
  const token=window.liff.getIDToken();if(!token)throw Error('LINE_REQUIRED');
@@ -84,7 +95,7 @@ async function request(action,args={}){
 }
 async function run(fn){
  if(busy||activeReviews)return;++uiEpoch;busy=true;ui.start.disabled=true;ui.panel.inert=true;
- try{await fn();}catch(e){if(!ui.panel.childNodes.length){ui.start.hidden=false;ui.start.textContent='重試 LINE 連線';}tell(texts[e.message]||teamMsg[e.message]||(e.message==='LINE_REQUIRED'?'請用同一個 LINE 帳號登入。若登入逾時，請重新開啟頁面。':'操作未完成。請重試，或請主管確認員編和開放時間。'));}finally{busy=false;ui.start.disabled=false;ui.panel.inert=false;}
+ try{await fn();}catch(e){if(!ui.panel.childNodes.length){ui.start.hidden=false;ui.start.textContent='重試 LINE 連線';}tell(e.entryHint||texts[e.message]||teamMsg[e.message]||(e.message==='LINE_REQUIRED'?'請用同一個 LINE 帳號登入。若登入逾時，請重新開啟頁面。':'操作未完成。請重試，或請主管確認員編和開放時間。'));}finally{busy=false;ui.start.disabled=false;ui.panel.inert=false;}
 }
 function refreshButton(){return button('重新載入',()=>run(route));}
 function noAccess(message){ui.panel.replaceChildren(el('p',message),refreshButton());}
@@ -245,8 +256,12 @@ function formalTeamFlag(){const q=new URLSearchParams(location.search);if(q.get(
 let explicitTeam=formalTeamFlag();
 async function officialTeamEnabled(){
  if(explicitTeam)return true;
- const r=await fetch(API_URL,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(10000)});
- const h=await r.json();if(h?.success!==true)throw Error('REQUEST_FAILED');return h.formalTeamIntakeConfigured===true;
+ try{
+  const r=await fetch(API_URL,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw new Error('BAD_CONFIG_RESPONSE');
+  const h=await r.json();if(h?.success!==true)throw new Error('BAD_CONFIG_DATA');
+  return h.formalTeamIntakeConfigured===true;
+ }catch(e){throw entryError(entryTimedOut(e)?'CONFIG_TIMEOUT':'CONFIG_FETCH');}
 }
 const teamLabels={APPROVED:'指定休已核准',RETURNED:'指定休已退回',AUTO:'指定休自動確認',PENDING:'指定休待審',PREFERRED:'希望休'};
 const teamMsg={FORMAL_CLOSED:'休假許願池尚未開放收件。',BIND_REQUIRED:'請先完成 LINE 綁定。',BIND_CLOSED:'目前不受理綁定申請。',CANNOT_REQUEST:'申請未送出，請核對員工編號。',CANNOT_REVIEW:'請先確認本人或重新整理名單。',FORMAL_READ_ONLY:'目前唯讀，沒有送出資料。',BLOCKED_DAY:'這天是禁休日。',HOLIDAY_QUOTA:'已超過假日指定休額度。',QUOTA:'請調整日期，不可超過畫假額度。',STALE_NOTE:'已有較新備註，請重新整理。',MISSING:'仍有人未交，請確認列為待補。',PENDING_REVIEW:'仍有待審的指定休。',CLOSED:'收件已截止，沒有送出資料。',SEALED:'已封存，不再接受更動。',NO_PERIOD:'目前沒有這個收件週期。'};
@@ -345,16 +360,23 @@ async function drawFormalTeamReview(host,month,phase,readOnly){
 
 let lineInitialized=false;
 async function openLineApp(startLogin){
- const sdk=window.liff;if(!sdk)throw Error('LINE_REQUIRED');
- if(!lineInitialized){await sdk.init({liffId:LIFF_ID});lineInitialized=true;managerProofMode=managerProofMode||managerProofUrl();formalPreviewMode=formalPreviewMode||formalPreviewUrl();explicitTeam=explicitTeam||formalTeamFlag();if(managerProofMode)paintManagerProofHeader();else if(formalPreviewMode)paintFormalPreviewHeader();}
+ const sdk=window.liff;if(!sdk)throw entryError('LINE_INIT');
+ if(!lineInitialized){try{await sdk.init({liffId:LIFF_ID});}catch(_){throw entryError('LINE_INIT');}lineInitialized=true;managerProofMode=managerProofMode||managerProofUrl();formalPreviewMode=formalPreviewMode||formalPreviewUrl();explicitTeam=explicitTeam||formalTeamFlag();if(managerProofMode)paintManagerProofHeader();else if(formalPreviewMode)paintFormalPreviewHeader();}
  if(!sdk.isLoggedIn()){
   ready=false;
   if(startLogin&&!sdk.isInClient()){tell('正在開啟 LINE 官方登入…');sdk.login({redirectUri:managerProofMode?APP_HOME+'?manager-proof=1':formalPreviewMode?APP_HOME+'?formal-preview=1':explicitTeam?APP_HOME+'?team-intake=1':APP_HOME});return;}
-  if(startLogin)throw Error('LINE_REQUIRED');
+  if(startLogin)throw entryError('LINE_REQUIRED');
   tell('請用已綁定的 LINE 帳號登入。');return;
  }
- if(!sdk.getIDToken())throw Error('LINE_REQUIRED');
- ready=true;if(managerProofMode){const result=await request('managerBindingProof');if(result.managerBindingVerified!==true)throw Error('MANAGER_PROOF_UNAVAILABLE');tell('驗證完成：原主管綁定有效。');ui.start.hidden=true;return;}if(formalPreviewMode){drawFormalPreview(await request('formalIntakePreview'));tell('唯讀預覽已載入。');ui.start.hidden=true;return;}if(await officialTeamEnabled()){await routeFormalTeam();ui.start.hidden=true;return;}await route();ui.start.hidden=true;
+ if(!sdk.getIDToken())throw entryError('LINE_REQUIRED');
+ ready=true;if(managerProofMode){const result=await request('managerBindingProof');if(result.managerBindingVerified!==true)throw Error('MANAGER_PROOF_UNAVAILABLE');tell('驗證完成：原主管綁定有效。');ui.start.hidden=true;return;}if(formalPreviewMode){drawFormalPreview(await request('formalIntakePreview'));tell('唯讀預覽已載入。');ui.start.hidden=true;return;}const official=await officialTeamEnabled();
+ try{if(official){await routeFormalTeam();ui.start.hidden=true;return;}await route();ui.start.hidden=true;}
+ catch(e){
+  if(e?.message==='LINE_REQUIRED')throw entryError('LINE_REQUIRED');
+  if(['FORBIDDEN','BIND_REQUIRED','NOT_ELIGIBLE','MANAGER_ONLY'].includes(e?.message))throw entryError('LOAD_DENIED');
+  if(texts[e?.message]||teamMsg[e?.message])throw e;
+  throw entryError(entryTimedOut(e)?'LOAD_TIMEOUT':'LOAD_FAILED');
+ }
  document.getElementById('line-logout').hidden=sdk.isInClient();
 }
 ui.start.addEventListener('click',()=>run(()=>openLineApp(true)));
