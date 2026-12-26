@@ -297,10 +297,10 @@ async function routeFormalTeam(){
   ui.panel.append(el('h2','第一次使用：綁定員工身分'),label,field,submit);return;
  }
  if(s.state!=='BOUND')throw Error('BIND_REQUIRED');
- const result=await teamCall('leave.load',{month:s.month});await drawTeamCalendar(result,s.role==='MANAGER');
+ const result=await teamCall('leave.load',{month:s.month});await drawTeamCalendar(result,s.role==='MANAGER',s.role==='COORDINATOR');
 }
 function teamRun(fn){return run(async()=>{try{await fn();}catch(e){tell(teamMsg[e.message]||texts[e.message]||'操作未完成，請重新整理。');}});}
-async function drawTeamCalendar(data,manager){
+async function drawTeamCalendar(data,manager,coordinator=false){
  const state=data.entry,month=data.month,[y,m]=month.split('-').map(Number),daysIn=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=new Date(Date.UTC(y,m-1,1)).getUTCDay();
  const frame=el('section'),grid=el('div',null,'grid'),mode=el('div',null,'row'),peer=el('div',null,'card'),choices=el('p',null,'note');
  let red=state.red.slice(),blue=state.blue.slice(),edit='LOOK',focus='',seq=0;const allowed=data.phase==='OPEN'&&!data.readOnly;
@@ -310,7 +310,7 @@ async function drawTeamCalendar(data,manager){
  const dirty=()=>JSON.stringify([sort(red),sort(blue),note.value.trim()])!==JSON.stringify(written);staffHasDraft=dirty;
  const pref=d=>{const x=new Date(d+'T00:00:00Z').getUTCDay();return x===0||x===6||data.holidays.includes(d);};
  const modeButtons=['LOOK','RED','BLUE'].map((v,i)=>{const a=button(['查看','指定休','希望休'][i],()=>{edit=v;modeButtons.forEach((z,j)=>z.setAttribute('aria-pressed',String(j===i)));});a.setAttribute('aria-pressed',String(i===0));a.disabled=i>0&&!allowed;mode.append(a);return a;});
- const send=button('開始許願',()=>teamRun(async()=>{const noteOnly=!red.length&&!blue.length;const x=await teamCall('leave.submit',{month,selection:{revision:state.revision,noteRevision:state.noteRevision||0,note:note.value,red,blue,noteOnly}});await drawTeamCalendar({...data,entry:x.entry,redStatus:x.redStatus},manager);tell(noteOnly?'排班備註已儲存。':x.warnings?.length?'畫假已送出，選擇中含建議避開日。':'畫假已送出。');}),'wide');
+ const send=button('開始許願',()=>teamRun(async()=>{const noteOnly=!red.length&&!blue.length;const x=await teamCall('leave.submit',{month,selection:{revision:state.revision,noteRevision:state.noteRevision||0,note:note.value,red,blue,noteOnly}});await drawTeamCalendar({...data,entry:x.entry,redStatus:x.redStatus},manager,coordinator);tell(noteOnly?'排班備註已儲存。':x.warnings?.length?'畫假已送出，選擇中含建議避開日。':'畫假已送出。');}),'wide');
  const update=()=>{choices.textContent='指定休剩 '+(data.red-red.length)+' 天｜希望休剩 '+(data.blue-blue.length)+' 天；假日指定上限 '+data.holidayRed+' 天。';send.disabled=!allowed||!dirty()||(!red.length&&!blue.length&&note.value.trim()===(state.note||''));send.textContent=!red.length&&!blue.length?'儲存特殊需求':'開始許願';};
  async function clickDay(i){const d=dayKey(i);focus=d;const rule=data.dayRules.find(x=>x.date===d);
   if(allowed&&edit!=='LOOK'){
@@ -329,16 +329,16 @@ async function drawTeamCalendar(data,manager){
  note.oninput=update;peer.append(el('h3','點日期看當天畫休'));frame.append(el('h2',month+' 畫假'),el('p',status[data.phase]||'目前不收件','note'),mode,grid,choices,peer,noteTitle,note,send);
  if(data.redStatus?.length){const result=el('div',null,'card');result.append(el('h3','我的指定休'));for(const r of data.redStatus)result.append(el('p',r.date+'｜'+teamLabels[r.status]));frame.append(result);}
  ui.panel.replaceChildren(frame);gridPaint();
- if(manager){const admin=el('section',null,'card');ui.panel.append(admin);await drawFormalTeamReview(admin,month,data.phase,data.readOnly);}
+ if(manager||coordinator){const admin=el('section',null,'card');ui.panel.append(admin);await drawFormalTeamReview(admin,month,data.phase,data.readOnly,coordinator);}
 }
-async function drawFormalTeamReview(host,month,phase,readOnly){
- const q=await teamCall('bind.queue'),leave=await teamCall('leave.queue',{month});host.replaceChildren(el('h2','主管端'),button('月份設定',drawMonthAdmin),el('h3','首次綁定申請'));
- if(!q.pending.length)host.append(el('p','目前無待核准。','note'));
+async function drawFormalTeamReview(host,month,phase,readOnly,coordinator=false){
+ const q=coordinator?{pending:[]}:await teamCall('bind.queue'),leave=await teamCall('leave.queue',{month});host.replaceChildren(el('h2',coordinator?'畫假協管端':'主管端'),button('月份設定',drawMonthAdmin));
+ if(!coordinator){host.append(el('h3','首次綁定申請'));if(!q.pending.length)host.append(el('p','目前無待核准。','note'));}
  for(const r of q.pending){const box=el('div',null,'card'),label=el('label','已確認是本人'),c=el('input');c.type='checkbox';c.style.width='auto';label.prepend(c);box.append(el('p',r.name+'（'+r.employeeNo+'）'),label);
-  for(const d of ['APPROVED','RETURNED']){const b=button(d==='APPROVED'?'核准綁定':'退回綁定',()=>teamRun(async()=>{await teamCall('bind.review',{requestKey:r.key,decision:d,confirmedPerson:c.checked});await drawFormalTeamReview(host,month,phase,readOnly);tell(d==='APPROVED'?'綁定已核准。':'綁定已退回。');}));b.disabled=readOnly;box.append(b);}host.append(box);}
+  for(const d of ['APPROVED','RETURNED']){const b=button(d==='APPROVED'?'核准綁定':'退回綁定',()=>teamRun(async()=>{await teamCall('bind.review',{requestKey:r.key,decision:d,confirmedPerson:c.checked});await drawFormalTeamReview(host,month,phase,readOnly,coordinator);tell(d==='APPROVED'?'綁定已核准。':'綁定已退回。');}));b.disabled=readOnly;box.append(b);}host.append(box);}
  const missing=leave.rows.filter(r=>r.submission==='MISSING');
- const refresh=button('更新審核清單',()=>teamRun(()=>drawFormalTeamReview(host,month,phase,readOnly)));
- host.append(el('h3','指定休審核'),el('p','未交 '+missing.length+' 位。','note'),refresh);
+ const refresh=button('更新審核清單',()=>teamRun(()=>drawFormalTeamReview(host,month,phase,readOnly,coordinator)));
+ host.append(el('h3','指定休審核'),el('p','已交 '+(leave.rows.length-missing.length)+'／'+leave.rows.length+' 位｜未交 '+missing.length+' 位。','note'),refresh);
  let tail=Promise.resolve(),queued=0;
  const queueReview=(line,buttons,state,r,date,decision)=>{
   if(busy||readOnly||!host.isConnected||state.dataset.phase!=='pending')return;
@@ -363,6 +363,7 @@ async function drawFormalTeamReview(host,month,phase,readOnly){
  };
  for(const r of leave.rows){const box=el('div',null,'card');box.append(el('strong',r.name+'｜'+(r.submission==='MISSING'?'未交':'已交')));if(r.note)box.append(el('p',r.note,'note'));
   for(const date of r.pending){
+   if(coordinator&&r.key===leave.actorKey){box.append(el('p',date+'｜自己的指定休由管理者審核','note'));continue;}
    const line=el('div',null,'row');line.style.minHeight='44px';line.style.alignItems='center';
    const state=el('span','待審');state.dataset.phase='pending';state.setAttribute('role','status');
    const label=el('span',date+'｜');label.append(state);line.append(label);
@@ -374,7 +375,7 @@ async function drawFormalTeamReview(host,month,phase,readOnly){
   }
   if(r.specified.length)box.append(el('p','已確認：'+r.specified.join('、'),'note'));host.append(box);
  }
- if(phase==='CLOSED'&&!readOnly){const output=el('div');host.append(button('封存試排資料',()=>teamRun(async()=>{const ack=!missing.length||window.confirm('將 '+missing.map(x=>x.name).join('、')+' 標記待補？');if(!ack)return;const x=await teamCall('leave.freeze',{month,confirmMissing:ack});const show=el('textarea');show.readOnly=true;show.setAttribute('aria-label','封存試排資料');show.rows=8;show.value=JSON.stringify(x.snapshot,null,2);output.replaceChildren(el('p','已封存，未更動班表。'),show);})),output);}
+ if(!coordinator&&phase==='CLOSED'&&!readOnly){const output=el('div');host.append(button('封存試排資料',()=>teamRun(async()=>{const ack=!missing.length||window.confirm('將 '+missing.map(x=>x.name).join('、')+' 標記待補？');if(!ack)return;const x=await teamCall('leave.freeze',{month,confirmMissing:ack});const show=el('textarea');show.readOnly=true;show.setAttribute('aria-label','封存試排資料');show.rows=8;show.value=JSON.stringify(x.snapshot,null,2);output.replaceChildren(el('p','已封存，未更動班表。'),show);})),output);}
 }
 
 let lineInitialized=false;
